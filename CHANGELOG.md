@@ -27,6 +27,7 @@
 - dotfiles 0.1.3: the login screen repo is `archminimal-greeter` (was `sddm-login`), with its check
 - dotfiles 0.1.2: map lists the `hyprland` and `sddm-login` repos (was a TODO) and how to check `hyprland`
 - dotfiles 0.1.1: dotfiles changes go through `github-flow` (branch, PR, I merge) instead of commits to `main`; read each repo's `CLAUDE.md` first
+- Apache-2.0 license: LICENSE file, linked from the README
 
 ### Fixed
 - workflow 0.11.1: `codex` skill runs from any directory (`--skip-git-repo-check`) and pins `approval_policy="never"` on every call, so Codex's auto-reviewer can no longer approve escalations out of the read-only sandbox

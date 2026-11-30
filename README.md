@@ -91,3 +91,7 @@ Changes go through a branch and a PR (see `github-flow`); every PR adds a line t
 nvim's mason installs these too, in `~/.local/share/nvim/mason/bin`, which is not on `PATH` by default.
 
 Check: `claude --plugin-dir plugins/dev mcp list` and `claude --plugin-dir plugins/dev plugin details dev`.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE).
