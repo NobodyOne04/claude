@@ -20,16 +20,19 @@ ADR first).
 1. **Read** `models.toml`: macOS `~/Library/Application Support/roundtable/`, Linux
    `$XDG_CONFIG_HOME/roundtable/` when that is set to an absolute path in the environment
    roundtable starts from, else `~/.config/roundtable/`. List the seats as I'd say them: id,
-   name, model, role, enabled, who is `writer`, `default`, and the `[talk] allow` matrix.
+   name, model, role, enabled, who is `writer`, `default`, and the `[talk] allow` matrix. No
+   file yet (a fresh install): ask me to start roundtable once, which writes the defaults, then
+   go on.
 2. **Tools**: `command -v roundtable`, and that the binary has dialogues (ADR 0039, roundtable
    commit `f16aa02`). A file date can't prove what a binary was built from, so when in doubt
    offer to rebuild it, on my go, from a checkout that contains the commit
    (`git -C ~/projects/roundtable merge-base --is-ancestor f16aa02 HEAD`, then
    `cargo install --path ~/projects/roundtable --locked`). For each seat's `cmd`, `--version` against the README's
    Requirements (Claude Code 2.1.333 or later, or the model isn't told whom it may ask).
-3. **Propose** the change as a short table (id, name, model, role, enabled), the `allow`
-   matrix, and `writer` and `default` as old → new (say so even when only they change), and
-   say what it costs:
+3. **Propose** the change as a short table (id, name, model, role, enabled, `ask`), the
+   `allow` matrix, and `writer`, `default` and `[talk] enabled` as old → new (say so even when
+   only they change). List the routes that become live: switching talk on, or dropping a
+   seat's `ask = false`, turns on edges the matrix already had. Say what it costs:
    - a renamed id means a fresh session for that model; change `writer`, `default` and both
      sides of `allow` with it;
    - an empty `allow` list means no `ask` tool, silently;
@@ -47,11 +50,12 @@ ADR first).
    and `/talk show` (the edges I asked for). A seat that is enabled but not ready isn't told to
    anyone and can't be asked.
 6. **Live check**: give me the exact messages from the README's step 5 (fresh session per CLI,
-   then resumed), built from the approved edges: for each CLI kind, a caller that may ask
-   someone and a ready target from its own `allow` list (skip a kind with no such caller), and
-   what a pass looks like. Suggest running it with
-   the `writer` line commented out. Don't claim `ask` works until I've seen the nested
-   question, the reply and the asker's answer.
+   then resumed), built from the approved edges: for each seat that may ask, a ready target
+   from its own `allow` list, and what a pass looks like; name the seats that can't be tested
+   and why. Suggest running it with
+   the `writer` line commented out, and put it back afterwards (on my go, then `/models` shows
+   the writer again). Don't claim `ask` works until I've seen the nested question, the reply
+   and the asker's answer.
 
 ## When something is off
 - A model says it has no `ask` tool: its `allow` list is empty, talk is off (`/talk show`),
