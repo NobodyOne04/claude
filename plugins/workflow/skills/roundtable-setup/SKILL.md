@@ -7,7 +7,9 @@ description: Set up roundtable, my TUI that seats Claude Code and Codex at one t
 
 Decision: ADR 0010 in my `claude` repo. The rules are in roundtable's README, section
 "Setting up the table" (`~/projects/roundtable/README.md`): read it first, every time, and
-follow it over this skill if they differ. This skill is the order of work and your role.
+follow it over this skill if they differ. If that section is missing, stop and tell me: the
+checkout predates it (`git -C ~/projects/roundtable pull` on `main`). This skill is the order
+of work and your role.
 
 ## Your role
 You change my config, Codex doesn't (its companion skill only checks and proposes). Never
@@ -16,10 +18,15 @@ ADR first).
 
 ## Steps
 1. **Read** `models.toml`: macOS `~/Library/Application Support/roundtable/`, Linux
-   `~/.config/roundtable/`. List the seats as I'd say them: id, name, model, role, who is
+   `$XDG_CONFIG_HOME/roundtable/` when that is set to an absolute path in the environment
+   roundtable starts from, else `~/.config/roundtable/`. List the seats as I'd say them: id, name, model, role, who is
    `writer`, `default`, and the `[talk] allow` matrix.
-2. **Tools**: `command -v roundtable`; for each seat's `cmd`, `--version` against the README's
-   Requirements (Claude Code 2.1.333 or later for the note telling a model whom it may ask).
+2. **Tools**: `command -v roundtable`, and that build has dialogues (ADR 0039, roundtable
+   commit `f16aa02`): if it was installed from `~/projects/roundtable` with
+   `cargo install --path .`, that checkout contains the commit
+   (`git merge-base --is-ancestor f16aa02 HEAD`) and the binary is newer than it; otherwise ask
+   me how it was installed. For each seat's `cmd`, `--version` against the README's
+   Requirements (Claude Code 2.1.333 or later, or the model isn't told whom it may ask).
 3. **Propose** the change as a short table (id, name, model, role) plus the `allow` matrix,
    and say what it costs:
    - a renamed id means a fresh session for that model; change `writer`, `default` and both
@@ -27,21 +34,27 @@ ADR first).
    - an empty `allow` list means no `ask` tool, silently;
    - each edge lets my prompts reach another provider, also along chains;
    - `@` routes by id, never by name.
-   Wait for my go unless I already gave the exact layout.
+   Always wait for my explicit go before writing, even when I gave the exact layout: a new
+   edge or `writer` changes where my prompts go and who may edit.
 4. **Apply**: copy the file to the session scratchpad first and tell me the backup's full
    path, then edit. Keep my comments. Roundtable applies the file live; a file it can't accept
    is refused in its chat and the old registry stays.
-5. **Check**: parse errors show only in roundtable's chat, so ask me to look, or check the
-   file against the README's rules yourself (ids lowercase `a-z0-9-`, not `all`/`user`/`router`/
-   `you`; names unique; every `allow` id defined; `writer` an enabled CLI seat).
+5. **Check**: first the file against the README's rules yourself (ids lowercase `a-z0-9-`, not
+   `all`/`user`/`router`/`you`; names unique; every `allow` id defined; `writer` an enabled CLI
+   seat). Then what roundtable actually loaded, which only its chat shows: ask me for `/models`
+   (every seat ready, no error about the file) and `/talk show` (the edges I asked for). A
+   seat that is configured but not ready isn't told to anyone and can't be asked.
 6. **Live check**: give me the exact messages from the README's step 5 (fresh session per CLI,
    then resumed), with my ids filled in, and what a pass looks like. Suggest running it with
    the `writer` line commented out. Don't claim `ask` works until I've seen the nested
    question, the reply and the asker's answer.
 
 ## When something is off
-- A model says it has no `ask` tool: its `allow` list, `/talk show` (talk off?), `ask = false`,
-  or a Claude Code below 2.1.333. None of these shows an error.
+- A model says it has no `ask` tool: its `allow` list is empty, talk is off (`/talk show`),
+  or it has `ask = false`. None of these shows an error. A bridge that roundtable can't
+  prepare says `ask tool: …` in the chat.
+- A model has the tool but doesn't know whom to ask: a Claude Code below 2.1.333 gets no
+  note about the table; a resumed Codex session may keep its first note (README step 5).
 - `no one called @X: X is @y`: I used a name; the id is `y`.
 - A Codex seat refused: no git checkout (`--outside-repo`), or a `.codex/config.toml` in the
   folder, its parents, or the mirror.
