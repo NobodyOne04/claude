@@ -1,0 +1,85 @@
+# 0010. A roundtable-setup skill for Claude (Codex gets a companion)
+
+- Status: Accepted
+- Date: 2026-12-04
+
+Decided by the owner on 2026-12-04: setting up roundtable (the owner's TUI that seats Claude
+Code and Codex at one table) becomes repeatable: which models sit there, who may ask whom, and
+a check that model-to-model `ask` really works. Today that knowledge lives in one long session.
+
+## Technical details
+- **Problem**: two setup mistakes this week came from rules that aren't written where an agent
+  looks, and neither shows as an error (roundtable accepts the file):
+  - a model whose `[talk] allow` list is empty gets no `ask` tool, so the Codex models said
+    "no Roundtable ask tool connected here";
+  - the id routes (`@opus`), the name is only shown: an instance with id `claude` and name
+    `Opus` couldn't be reached as `@opus`.
+- **Decision, three parts, each landing in its own repo**:
+  1. **Roundtable owns the procedure** (`~/projects/roundtable`, a docs PR): a README section
+     "Setting up the table" with the config rules and the live check below, and the stale
+     line "Codex can be asked but doesn't ask yet" corrected. Docs only, no roundtable ADR.
+  2. **This ADR: the Claude skill** `plugins/workflow/skills/roundtable-setup/SKILL.md`. Claude
+     reads the owner's `models.toml`, proposes the change, applies it after the owner says so
+     (backup first), and runs or guides the live check. Workflow 0.13.1 → 0.14.0, CHANGELOG,
+     CLAUDE.md layout line, ADR index.
+  3. **Codex companion** `.agents/skills/roundtable-setup/SKILL.md` in `~/projects/codex`,
+     through that repo's own `git-flow` (its README, `AGENTS.md` skill list, changelog), linked
+     by the README's per-skill symlink loop (`make setup` here doesn't link Codex skills).
+     Codex stays read-only: it inspects the config and returns proposed edits and test prompts;
+     it never edits the file or starts roundtable. It is not wired into the `codex` launcher
+     (ADRs 0008, 0009 keep their contract).
+  Both skills hold only their agent's role and the steps' order; the rules live in roundtable's
+  README, which both link, so a roundtable change is made once.
+- **Steps the skills follow** (details in roundtable's README):
+  1. Tools: `roundtable` on `PATH` and built with ADR 0039 (dialogues); for each seat, its
+     configured `cmd` and version. Feature floor: Claude Code ≥ 2.1.333 for the table note
+     (`--append-system-prompt` with `--system-prompt-snapshot off`). Codex: the README's tested
+     versions (0.171.0 recorded, 0.172.0 in use with its fixture pending) and a 0.172.0 bridge
+     probe from 2026-12-03 (below). Codex seats need a git checkout or `--outside-repo`, and no
+     project `.codex/config.toml` in the launch folder or its parents (roundtable's preflight).
+  2. `models.toml`: macOS `~/Library/Application Support/roundtable/`, Linux
+     `~/.config/roundtable/`; created with defaults on first run. Back it up. Per `[[model]]`:
+     `id` (lowercase ASCII letters, digits, `-`; `all`, `user`, `router`, `you` reserved; what
+     `@` routes by), `name` (shown, unique; completion and hints use it), `kind`, `cmd`,
+     `model`, `role`, `enabled`. Optional `writer` (an enabled CLI seat, the only one that
+     edits); `default` (who gets a message without `@`, `"all"` for everyone). Renaming an id
+     changes `default`, `writer` and both sides of `allow` together, and starts that model on a
+     fresh native session. A full example in the README.
+  3. Who may ask whom, `[talk] allow` (directed, per caller id). `ask` reaches a model only if
+     talk is on, the caller is an enabled CLI seat with `ask` not `false`, its list isn't empty,
+     and the bridge starts (else a chat notice `ask tool: …`). OpenAI-compatible seats can be
+     asked but don't ask; no one asks itself. A wider matrix lets prompt content reach more
+     providers and spends more of each message's turn limit (`max_turns`; also `budget_tokens`,
+     the current admission check, while roundtable ADR 0040 is proposed). The skill shows a
+     two-seat example and the "everyone asks everyone" form, and lets the owner choose.
+  4. Check it statically: `/models` (who is seated, available), `/talk show` (configured
+     edges, including ones that can't run now). A missing tool and a refused call are different:
+     no tool means a gate above; a refused call says why (`blocked: …`).
+  5. Check it live, owner or Claude, in roundtable, preferably with no `writer` line (a direct
+     `@writer` message may edit): `@<claude id> ask @<other id> …` and `@<codex id> ask @<claude
+     id> …`. Pass: the `ASK` nested under the asker, the recipient's `REPLY`, then the asker's
+     conclusion back at depth 0. (A Claude seat also shows `ran [tool] mcp__roundtable__ask`;
+     a Codex seat shows no tool line: roundtable doesn't render Codex MCP calls.) Then the same
+     after a second message, which resumes the Codex session.
+- **Bridge probe, 2026-12-03**: `codex exec` 0.172.0 with roundtable's flags (read-only sandbox,
+  `--ignore-user-config`) called `ask` through the installed `roundtable mcp`, reached a socket
+  outside the workspace, and the request carried caller, target and token. Codex, reading its
+  0.172.0 source: the keys are valid, `-c` survives `--ignore-user-config`, the MCP server runs
+  outside the sandbox, `exec` needs no approval for an `approve` tool, tool timeout 300 s.
+  Not shown by it: roundtable accepting the ask, the reply's delivery, and whether a resumed
+  Codex session sees a changed table note (a writable Codex turn gets the note in its prompt
+  instead). Those are what step 5 checks.
+- **Not in the skills**: a check script that fakes roundtable's socket; the live check tests
+  the real path, and a script would copy roundtable's flags and go stale.
+- **Consequences**: three small PRs in three repos; the procedure is kept once, in roundtable.
+  No code, server or dependency here. Follow-up for roundtable, not decided here: render a
+  Codex `mcp_tool_call` as a tool line like Claude's.
+
+## Technologies and alternatives
+- Involved: roundtable (`models.toml`, `ask` over MCP), Claude Code ≥ 2.1.333, Codex CLI 0.172.0.
+- Alternatives:
+  - One shared skill linked into `~/.agents/skills` (as `adr-manager` is): one file, but Claude
+    applies edits and Codex must not, exactly where the steps differ.
+  - The full procedure copied into both skills: two copies of roundtable's rules to keep true.
+  - A stdlib check script faking roundtable's socket: proves the CLI side without roundtable,
+    but duplicates its flags and goes stale.

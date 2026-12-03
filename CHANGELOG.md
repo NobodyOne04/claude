@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- workflow 0.14.0: `roundtable-setup` skill: seats, who may ask whom and a live `ask` check for roundtable, following its README's "Setting up the table"; Claude applies the config, Codex's companion only checks (ADR 0010)
 - workflow 0.13.0: Codex proposes docs as file text from a read-only session; `codex.py docs` checks the paths (README.md, root .md, docs/; never ADRs, agent instruction files or plugin prompts) and shows the diff, `docs-apply` writes the checked text only if the manifest, paths and files are unchanged. No Codex call can write any more (ADR 0009)
 - workflow 0.12.0: `codex.py` launcher, the only way Claude calls Codex read-only (ask, resume, review): fixed sandbox, no approvals, no MCP servers, ChatGPT connectors and plugins disabled, prompt on stdin, self-tested in `make check` (ADR 0008)
 - workflow 0.11.0, engineering 0.3.0: Codex runs every time at fixed points: review of every PR, critique of every ADR draft, root cause before every bug fix, second auditor in every security audit (ADR 0007)
