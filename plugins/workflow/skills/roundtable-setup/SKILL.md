@@ -44,8 +44,9 @@ ADR first).
    path, then edit. Keep my comments. Roundtable applies the file live; a file it can't accept
    is refused in its chat and the old registry stays.
 5. **Check**: first the file against the README's rules yourself (ids lowercase `a-z0-9-`, not
-   `all`/`user`/`router`/`you`; names unique; every `allow` id defined; `writer` an enabled CLI
-   seat). Then what roundtable actually loaded, which only its chat shows: ask me for `/models`
+   `all`/`user`/`router`/`you`; display names unique and not another seat's id, both
+   case-insensitively; `allow` a table of string lists, every id in it defined; `writer` an
+   enabled CLI seat). Then what roundtable actually loaded, which only its chat shows: ask me for `/models`
    (no error about the file; every enabled seat ready, disabled ones `disabled` as intended)
    and `/talk show` (the edges I asked for). A seat that is enabled but not ready isn't told to
    anyone and can't be asked.
@@ -54,7 +55,8 @@ ADR first).
    from its own `allow` list, and what a pass looks like; name the seats that can't be tested
    and why. Suggest running it with
    the `writer` line commented out, and put it back afterwards (on my go, then `/models` shows
-   the writer again). Don't claim `ask` works until I've seen the nested question, the reply
+   the writer again; that confirms the role, not the writer's own `ask`, which runs a writable
+   turn configured differently: report it as untested). Don't claim `ask` works until I've seen the nested question, the reply
    and the asker's answer.
 
 ## When something is off
@@ -64,5 +66,7 @@ ADR first).
 - A model has the tool but doesn't know whom to ask: a Claude Code below 2.1.333 gets no
   note about the table; a resumed Codex session may keep its first note (README step 5).
 - `no one called @X: X is @y`: I used a name; the id is `y`.
-- A Codex seat refused: no git checkout (`--outside-repo`), or a `.codex/config.toml` in the
-  folder, its parents, or the mirror.
+- A Codex seat refused: no git checkout (`--outside-repo`), or a project `.codex/config.toml`
+  in the folder, its parents, or the mirror (my own `~/.codex/config.toml` is exempt).
+- An `ask = false` change: it applies from the seat's next turn after an accepted reload, no
+  restart, and shows in neither `/models` nor `/talk show`.
