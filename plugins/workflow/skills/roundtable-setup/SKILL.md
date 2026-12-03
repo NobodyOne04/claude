@@ -19,16 +19,17 @@ ADR first).
 ## Steps
 1. **Read** `models.toml`: macOS `~/Library/Application Support/roundtable/`, Linux
    `$XDG_CONFIG_HOME/roundtable/` when that is set to an absolute path in the environment
-   roundtable starts from, else `~/.config/roundtable/`. List the seats as I'd say them: id, name, model, role, who is
-   `writer`, `default`, and the `[talk] allow` matrix.
-2. **Tools**: `command -v roundtable`, and that build has dialogues (ADR 0039, roundtable
-   commit `f16aa02`): if it was installed from `~/projects/roundtable` with
-   `cargo install --path .`, that checkout contains the commit
-   (`git merge-base --is-ancestor f16aa02 HEAD`) and the binary is newer than it; otherwise ask
-   me how it was installed. For each seat's `cmd`, `--version` against the README's
+   roundtable starts from, else `~/.config/roundtable/`. List the seats as I'd say them: id,
+   name, model, role, enabled, who is `writer`, `default`, and the `[talk] allow` matrix.
+2. **Tools**: `command -v roundtable`, and that the binary has dialogues (ADR 0039, roundtable
+   commit `f16aa02`). A file date can't prove what a binary was built from, so when in doubt
+   offer to rebuild it, on my go, from a checkout that contains the commit
+   (`git -C ~/projects/roundtable merge-base --is-ancestor f16aa02 HEAD`, then
+   `cargo install --path ~/projects/roundtable --locked`). For each seat's `cmd`, `--version` against the README's
    Requirements (Claude Code 2.1.333 or later, or the model isn't told whom it may ask).
-3. **Propose** the change as a short table (id, name, model, role) plus the `allow` matrix,
-   and say what it costs:
+3. **Propose** the change as a short table (id, name, model, role, enabled), the `allow`
+   matrix, and `writer` and `default` as old → new (say so even when only they change), and
+   say what it costs:
    - a renamed id means a fresh session for that model; change `writer`, `default` and both
      sides of `allow` with it;
    - an empty `allow` list means no `ask` tool, silently;
@@ -42,10 +43,13 @@ ADR first).
 5. **Check**: first the file against the README's rules yourself (ids lowercase `a-z0-9-`, not
    `all`/`user`/`router`/`you`; names unique; every `allow` id defined; `writer` an enabled CLI
    seat). Then what roundtable actually loaded, which only its chat shows: ask me for `/models`
-   (every seat ready, no error about the file) and `/talk show` (the edges I asked for). A
-   seat that is configured but not ready isn't told to anyone and can't be asked.
+   (no error about the file; every enabled seat ready, disabled ones `disabled` as intended)
+   and `/talk show` (the edges I asked for). A seat that is enabled but not ready isn't told to
+   anyone and can't be asked.
 6. **Live check**: give me the exact messages from the README's step 5 (fresh session per CLI,
-   then resumed), with my ids filled in, and what a pass looks like. Suggest running it with
+   then resumed), built from the approved edges: for each CLI kind, a caller that may ask
+   someone and a ready target from its own `allow` list (skip a kind with no such caller), and
+   what a pass looks like. Suggest running it with
    the `writer` line commented out. Don't claim `ask` works until I've seen the nested
    question, the reply and the asker's answer.
 
