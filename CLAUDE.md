@@ -13,7 +13,7 @@ Setup and plugin list: `README.md`.
 - `plugins/<name>/.claude-plugin/plugin.json`: each plugin's manifest and `version`.
 - `plugins/workflow/skills/*/SKILL.md`: my working rules (commits, GitHub flow, new projects, audit,
   `codex`: the read-only second agent, called only through `codex/codex.py`, ADR 0008;
-  `roundtable-setup`: my roundtable's models and `ask` matrix, ADR 0010).
+  `roundtable-setup`: my roundtable's models, `ask` matrix and each seat's job, ADR 0010).
 - `plugins/engineering/skills/*/SKILL.md`: architecture review, ADRs, security audits.
 - `docs/adr/`: decision records for this repo (`adr-manager`).
 - `plugins/workflow/hooks/`: `guard-main.py` blocks merges and pushes to `main`
