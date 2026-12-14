@@ -9,8 +9,9 @@ Format and lifecycle: `docs/adr/NNNN-short-title.adr`, statuses Proposed, Accept
 | [0003](0003-only-the-owner-merges-to-main.adr) | Only the owner merges to main, enforced by a hook | Accepted |
 | [0004](0004-stdlib-python-scripts-with-self-tests.adr) | Plugin scripts are stdlib Python with a built-in self-test | Accepted |
 | [0005](0005-adr-before-code-one-adr-per-pr.adr) | ADR before code, granular ADRs, one ADR per PR | Accepted |
-| [0006](0006-codex-read-only-second-agent.adr) | Codex is a read-only second agent, called through its CLI | Accepted |
+| [0006](0006-codex-read-only-second-agent.adr) | Codex is a read-only second agent, called through its CLI | Accepted; superseded in part by [0011](0011-gemini-writes-tests.adr) |
 | [0007](0007-where-codex-runs-in-the-flow.adr) | Where Codex runs in the flow | Accepted |
 | [0008](0008-codex-calls-go-through-one-launcher.adr) | Codex calls go through one tested launcher | Accepted |
 | [0009](0009-codex-proposes-docs-as-file-text.adr) | Codex proposes docs as file text from a read-only session | Accepted |
 | [0010](0010-roundtable-setup-skill.adr) | A roundtable-setup skill for Claude (Codex gets a companion) | Accepted |
+| [0011](0011-gemini-writes-tests.adr) | Gemini writes the tests, as text Claude applies | Accepted |

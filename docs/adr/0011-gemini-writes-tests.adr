@@ -1,0 +1,157 @@
+# 0011. Gemini writes the tests, as text Claude applies
+
+- Status: Accepted
+- Date: 2026-12-14
+- Supersedes: in part, [0006](0006-codex-read-only-second-agent.adr)'s rule "Claude: the
+  only agent that writes code", for test files only. The rest of 0006 stands.
+
+Decided by the owner on 2026-12-14: Google Gemini, through the Antigravity CLI (`agy`), writes the tests for code
+Claude writes, so code and tests come from different models. Gemini gets no tools: the
+launcher sends it the source in the prompt, it answers with test files as JSON text, and
+Claude checks, applies and runs them, the pattern of
+[0009](0009-codex-proposes-docs-as-file-text.adr). A pilot on ai-gateway.
+
+## Technical details
+- **Problem**: when one model writes the code and its tests, the tests share the code's
+  blind spots. Codex ([0006](0006-codex-read-only-second-agent.adr),
+  [0007](0007-where-codex-runs-in-the-flow.adr)) reviews the result but doesn't execute
+  anything; tests from a second model do.
+- **Roles** (Codex's unchanged):
+  - Me: design decisions and ADR approvals.
+  - Claude: writes all non-test code; checks, applies and runs Gemini's tests; commits.
+  - Gemini: authors `*_test.go` files and lists bugs it suspects, as text only. No file
+    access, no shell, no web. Its bug reports go to Claude, who verifies them in the code.
+  - Codex: reviews the whole PR, Gemini's tests included.
+- **Scope (pilot)**: only repos whose `origin` URL is in the launcher's allowlist, at first
+  `ai-gateway` alone; the launcher refuses any other `--repo`. Adding a repo means its
+  code goes to Google under my personal account, so it's my decision, made per repo.
+- **When**: in `github-flow`, on every PR in an allowed repo whose diff changes non-test
+  `.go` files. Before each push: if non-test `.go` files changed since Gemini's last run
+  (first run, Codex fixes, later edits), Gemini runs again on the changed packages; then
+  Codex reviews the resulting branch. On `bug/` and `hotfix/` branches, 0007's Codex
+  root-cause analysis still comes before the fix; Gemini then writes the regression test.
+- **Flow**:
+  1. Claude commits the code and writes the request: the packages to test and the cases
+     that must be covered, each with an ID.
+  2. The launcher builds the prompt from `HEAD` (`git show HEAD:<path>`): the ADR text,
+     the non-test `.go` files of the requested packages, their existing tests, and
+     `go.mod`. Nothing else is sent. Before sending, it refuses if a file matches a
+     secret pattern (private keys, `AKIA…`, `sk-…`, `ghp_…`, `password=`…) and names the
+     file to Claude.
+  3. Gemini answers with JSON matching a schema:
+     `{"files": [{"path", "content"}], "cases": [{"id", "status": "covered|not_applicable", "note"}], "bugs": [string]}`.
+  4. The launcher validates: each `path` is relative, has no `..`, ends in `_test.go`, is
+     inside a requested package, isn't a duplicate or a case-insensitive collision, and
+     has no symlinked parent; every requested case ID has a status. Anything else rejects
+     the whole reply. It prints the files with each target's current SHA-256 (or "new").
+  5. Claude reads every file. Edits to an existing test file are reviewed as a diff. Then
+     Claude checks each test for side effects (`init`, `TestMain`, network, `os/exec`,
+     writes outside `t.TempDir()`) before running anything.
+  6. The launcher's `apply` writes exactly the reviewed bytes, after rechecking each
+     target's SHA-256 is unchanged. Claude runs `go vet ./...` and `go test ./...`.
+     Failures go back to Gemini with `resume`; a failing test means a code bug (fixed in
+     the code) or a wrong test (Gemini fixes it, or Claude does and says so). Never a
+     silently weakened assertion. A regression test must fail on the buggy commit and
+     pass on the fix.
+  7. Claude commits the tests as their own commit and records in the PR body:
+     ```
+     ## Gemini tests
+     - added: <file> (<n> cases); not applicable: <case>: <why>
+     - bugs found: <finding>: fixed (<sha>) | dismissed: <why>
+     - tests changed by Claude: <test>: <why>
+     ```
+     This section is the record of what Gemini wrote (no `Co-Authored-By` trailer: it
+     needs an email and doesn't survive the squash). Raw replies and logs never go in it.
+- **Outcomes**, each with a fixed reason in the PR body:
+  - `agy` missing, logged out, or exits non-zero: `Gemini tests: skipped (unavailable)`.
+  - No `SUCCESS` result event, a timeout, or a schema failure: `skipped (incomplete)`.
+  - A secret pattern in the input: `skipped (secret in input)`, and Claude tells me.
+  - A path outside the lane, or a missing case status: `rejected (lane)`, and Claude
+    tells me.
+  In all four, Claude writes the tests itself. Failing tests are not a skip: step 6.
+- **Launcher**: per [0008](0008-codex-calls-go-through-one-launcher.adr), one stdlib-Python
+  script with a self-test ([0004](0004-stdlib-python-scripts-with-self-tests.adr)),
+  `plugins/workflow/skills/gemini/gemini.py`, run as `python3 -I <dir>/gemini.py`:
+  - `tests --repo DIR`: request JSON on stdin (quoted heredoc); builds the prompt, calls
+    `agy`, validates, prints files, cases, bugs and a run ID.
+  - `resume RUN_ID`: only a run ID it issued, stored with its repo, branch, base SHA and
+    conversation ID in a state file; the repo and branch must still match. Sends the
+    failure output with home and repo paths replaced by placeholders.
+  - `apply RUN_ID --sha256 <hex>`: writes the reviewed files, as in step 6.
+  - Fixed flags on every call: `--input-format stream-json --output-format stream-json`
+    (the prompt goes in as `{"event":"user","message":{"content":"..."}}` on stdin, never
+    on the command line), `--sandbox`, `--json-schema <schema file>`, `--model <pinned>`,
+    `--print-timeout 600s`, `-p=`, and `--settings` denying
+    `read_file(*)`, `write_file(*)`, `edit_file(*)`, `command(*)`, `execute_url(*)`,
+    `read_url(*)`, `mcp(*)`. No `--mode` (plan mode writes plan files instead of
+    answering). Never `--dangerously-skip-permissions`. `agy` runs in an empty temp
+    directory with the isolated `HOME` below, both deleted afterwards.
+  - Runs `agy` in its own process group, reads stdout and stderr with size caps while it
+    runs, and on timeout kills and waits for the whole group before parsing anything.
+  - `--test` runs the self-test with a fake `agy` (good reply, lane violations, missing
+    case status, schema failure, no `SUCCESS`, timeout with a child process, non-zero
+    exit, secret in input, stale target hash, a reply with two JSON objects, login
+    failure in the isolated `HOME`); added to `make check`.
+- **Checked 2026-12-14 with agy 1.5.30** (throwaway repo in the scratchpad):
+  - With the deny list above and the source in the prompt, a read of a file outside the
+    temp dir was refused ("Matches user-configured deny rule"), the model carried on and
+    returned the tests; no file was written. 17 s.
+  - The schema reply on the same function: valid JSON, the test file passed `go test`,
+    and it reported real gaps (`system` role mapped to `""`). 24 s.
+  - Without a `read_file` deny, it read `~/projects/ai-gateway/go.mod` from a temp dir: the
+    working directory does not confine reads, so the deny list is required.
+  - Deny rules need the `(*)` form: `write_file(*)` blocked a write; bare `write_file`
+    and `write_file(**)` did not.
+  - `-p -` does not read stdin; `--input-format stream-json` needs `-p=` after the other
+    flags and the `{"event":"user","message":{"content":...}}` shape.
+  - In the isolated profile (below): silent login worked, the `init` event listed no MCP
+    servers, hooks or plugins, no tool ran, every case ID got a status, and the tests
+    passed. 92 s.
+  - `--json-schema` is not a clean guarantee: the reply held the model's own JSON text
+    followed by the schema copy. The launcher parses the last complete JSON object and
+    validates it against the schema itself.
+  - Given a case list, Gemini covered only those cases and reported no bugs; without one,
+    it found the `system` role gap. The prompt always asks for edge cases beyond the
+    list, each as an extra case with its own ID.
+- **Isolated agy profile** (decided by me, 2026-12-14): `agy` loads hooks, MCP servers,
+  plugins and skills from `~/.gemini/config` (my `hooks.json` and `mcp_config.json` are
+  there), and has no flag or variable to point it elsewhere. So each call runs with
+  `HOME` set to a fresh temp dir holding only:
+  - `Library/Keychains` → a symlink to `~/Library/Keychains` (the login token is in the
+    macOS keychain, found through `$HOME`);
+  - copies of `~/.gemini/antigravity-unified-session`,
+    `~/.gemini/antigravity-cli/jetski_state.pbtxt` and
+    `~/.gemini/antigravity-cli/installation_id` (without them: "authentication failed").
+  Nothing else from `~/.gemini`: no hooks, MCP config, plugins, skills, settings or past
+  conversations. The temp `HOME` is deleted after the run; `resume` copies the run's
+  saved conversation into the next temp `HOME`. If login fails there, the outcome is
+  `skipped (unavailable)`; the launcher never falls back to my real `HOME`.
+- **Consequences**:
+  - Code and tests come from different models; Codex reviews both.
+  - What reaches Google is exactly the files the launcher puts in the prompt, under my
+    personal account (its data-use setting is part of my consent to the pilot).
+  - Gemini can't run its own tests: each failure is a round trip through Claude.
+  - Gemini sees the implementation, so its independence is "a different model", not
+    "never saw the code"; the prompt makes the spec the source of truth.
+  - Gemini's tests run on my machine after Claude's side-effect check in step 5: the same
+    trust as the code Claude writes and runs today. No separate network-less runner.
+    That's an explicit pilot decision, revisited at the review.
+  - On acceptance: 0006 gets `Superseded in part by 0011` (its body untouched), and the
+    `codex` skill's "only agent that writes code" line points here.
+  - Pilot review after 10 PRs in ai-gateway: verified bugs found through Gemini's tests,
+    Claude's rework on them, and time added per PR. Then I decide: widen, keep or drop.
+
+## Technologies and alternatives
+- Involved: Antigravity CLI `agy` 1.5.30 (Google login), Go toolchain.
+- Alternatives:
+  - Gemini reads a snapshot with its file tools: the working directory doesn't confine
+    reads, so it could read anything in my home directory.
+  - Gemini writes the files itself in a worktree with a shell allowlist: it can iterate
+    on its own failures, but `command(...)` grants can reach outside the sandbox.
+  - Gemini owns whole modules: two code styles in one codebase, unclear ownership.
+  - Gemini as a parallel helper on Claude-split tasks: the split costs more than it saves.
+  - Both write the same piece, best one wins: doubles cost.
+  - Tests before code (TDD against stubs): truly blind tests, but every PR waits on
+    stubs first and on Gemini twice.
+  - Gemini as a third reviewer: overlaps Codex.
+  - `agy acp` server: a long-running process to maintain for what one call does.

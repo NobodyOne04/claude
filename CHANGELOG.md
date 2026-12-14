@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- workflow 0.16.0: `gemini` skill: Gemini writes the Go tests for Claude's code as text through `gemini.py` (no tools, isolated agy profile, repo allowlist, lane check, `apply` writes only what was checked), self-tested in `make check` (ADR 0011)
 - workflow 0.15.0: `roundtable-setup` gives each seat at my roundtable a job: Opus leads and is the only writer, the Sonnets write patches, the Lunas review each change, Astra reviews the whole and security
 - workflow 0.14.0: `roundtable-setup` skill: seats, who may ask whom and a live `ask` check for roundtable, following its README's "Setting up the table"; Claude applies the config, Codex's companion only checks (ADR 0010)
 - workflow 0.13.0: Codex proposes docs as file text from a read-only session; `codex.py docs` checks the paths (README.md, root .md, docs/; never ADRs, agent instruction files or plugin prompts) and shows the diff, `docs-apply` writes the checked text only if the manifest, paths and files are unchanged. No Codex call can write any more (ADR 0009)
