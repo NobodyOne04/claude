@@ -9,7 +9,8 @@ Decisions: ADRs 0006-0009 in my `claude` repo.
 
 ## Roles
 - **Me**: design decisions and ADR approvals.
-- **You (Claude)**: the only agent that writes code.
+- **You (Claude)**: the only agent that writes code, except Go tests in repos where Gemini
+  writes them as text you apply (`gemini` skill, ADR 0011).
 - **Codex**: reviews, audits, writes docs. **Never edits code.** Its findings come back to
   you; you verify each one and make the fixes yourself.
 

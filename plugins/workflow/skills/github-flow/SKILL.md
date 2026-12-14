@@ -36,6 +36,10 @@ One branch is one topic. Something unrelated comes up: new branch, new PR.
 A `bug/` or `hotfix/` branch: before fixing, get Codex's own root-cause analysis (`codex`
 skill) and note in the PR body where you and Codex agreed or differed.
 
+A PR that changes non-test `.go` code in a repo allowed in `gemini.py`: Gemini writes the
+tests (`gemini` skill) before the Codex review, and again if that code changes later; results
+go under `## Gemini tests` in the PR body.
+
 A feature or major change: its ADR comes first and I approve it before any code
 (`adr-manager`). Then one branch and one PR per ADR, carrying the ADR and its implementation.
 Several dependent ADRs: lower number first, one PR each.

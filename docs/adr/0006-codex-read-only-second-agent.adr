@@ -1,6 +1,6 @@
 # 0006. Codex is a read-only second agent, called through its CLI
 
-- Status: Accepted
+- Status: Accepted; superseded in part by [0011](0011-gemini-writes-tests.adr) (test files only)
 - Date: 2026-11-22
 
 Decided by the owner on 2026-11-22: add OpenAI Codex as a second agent that reviews, audits
