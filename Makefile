@@ -1,7 +1,7 @@
 MARKETPLACE := nobodyone
 # every plugin in this marketplace, ours and the pinned third-party ones
 PLUGINS     := $(shell python3 -c "import json;print(' '.join(p['name'] for p in json.load(open('.claude-plugin/marketplace.json'))['plugins']))")
-OFFICIAL    := rust-analyzer-lsp@claude-plugins-official claude-code-setup@claude-plugins-official superpowers@claude-plugins-official security-guidance@claude-plugins-official github@claude-plugins-official feature-dev@claude-plugins-official
+OFFICIAL    := rust-analyzer-lsp@claude-plugins-official security-guidance@claude-plugins-official github@claude-plugins-official
 
 UNAME := $(shell uname -s)
 

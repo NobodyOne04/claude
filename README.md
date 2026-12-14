@@ -6,14 +6,22 @@ The repo is a plugin marketplace, so every machine installs from it the same way
 ## Install
 
 On a new machine, clone the repo and run `make setup`. It adds this repo as a marketplace,
-installs every plugin (plus `rust-analyzer-lsp`, `claude-code-setup`, `security-guidance`, `github`
-(needs `GITHUB_PERSONAL_ACCESS_TOKEN` set), `feature-dev` and
-[superpowers](https://github.com/obra/superpowers) from the official marketplace, and
-[ponytail](https://github.com/DietrichGebert/ponytail) and
-[diagram-design](https://github.com/cathrynlavery/diagram-design), which this marketplace lists pinned to a
-commit so their updates only arrive when I bump the `sha` in `marketplace.json`),
+installs every plugin (plus `rust-analyzer-lsp`, `security-guidance` and `github`
+(needs `GITHUB_PERSONAL_ACCESS_TOKEN` set) from the official marketplace, and
+[ponytail](https://github.com/DietrichGebert/ponytail), which this marketplace lists pinned to a
+commit so its updates only arrive when I bump the `sha` in `marketplace.json`),
 installs the language servers (brew on macOS, pacman on Arch), installs Chromium for Playwright,
 then runs `make doctor`. Running it again only installs what's missing.
+
+`make setup` never uninstalls. On a machine set up before diagram-design, claude-code-setup,
+superpowers and feature-dev were dropped, remove them by hand:
+
+```
+for p in diagram-design@nobodyone claude-code-setup@claude-plugins-official \
+         superpowers@claude-plugins-official feature-dev@claude-plugins-official; do
+  claude plugin uninstall "$p"
+done
+```
 
 | Target | Does |
 |---|---|
@@ -60,7 +68,7 @@ A plugin can hold `skills/`, `agents/`, `commands/`, `hooks/hooks.json` and `.mc
 | Plugin | What's in it |
 |---|---|
 | `workflow` | `commit-style`: commit messages. `github-flow`: typed branches (`feature/`, `bug/`, ...), PR per change, `CHANGELOG.md` line per PR, `CLAUDE.md` kept current, review-comment summaries, cleanup after merge. `plugin-audit`: security check of installed plugins, hooks and MCP servers. `new-project`: every new project starts as a private GitHub repo, so it's backed up from the first commit. `codex`: OpenAI Codex as a read-only second agent (reviews, audits, docs), called through its CLI. `roundtable-setup`: sets up roundtable's models and who may ask whom, with a live `ask` check. Hooks: block PR merges and pushes to `main` (only I merge); warn at session start when a local-folder marketplace isn't on `main` |
-| `ponytail`, `diagram-design` | third-party, pinned to a reviewed commit; run `plugin-audit` before bumping the `sha` |
+| `ponytail` | third-party, pinned to a reviewed commit; run `plugin-audit` before bumping the `sha` |
 | `dev` | MCP: Context7 (current library docs), Playwright (browser). LSP: Go, Python, Lua, TS/JS, Bash, YAML |
 | `engineering` | `architecture-review`: design proposals and audits with trade-offs, I approve. `adr-manager`: ADRs in `docs/adr/`. `security-audit`: on-demand audits, findings kept in `docs/security/SECURITY_REPORT.md` |
 | `dotfiles` | `dotfiles`: map, house style and checks for my zsh, nvim, tmux, Ghostty and Arch configs |
