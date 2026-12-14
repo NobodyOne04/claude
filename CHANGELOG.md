@@ -35,6 +35,9 @@
 - workflow 0.11.1: `codex` skill runs from any directory (`--skip-git-repo-check`) and pins `approval_policy="never"` on every call, so Codex's auto-reviewer can no longer approve escalations out of the read-only sandbox
 - `make setup` on Arch: set the stable Rust toolchain as default before adding rust-analyzer (the `rustup` package ships none), and link its rust-analyzer into `~/.local/bin`
 
+### Removed
+- diagram-design from this marketplace, and claude-code-setup, superpowers and feature-dev from `make plugins`: unused, and feature-dev's build-first flow skips the ADR step
+
 ## [0.1.0] - 2026-11-11
 
 ### Added
