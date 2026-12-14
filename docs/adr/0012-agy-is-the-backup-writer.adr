@@ -1,0 +1,87 @@
+# 0012. agy is the backup writer when Claude is out
+
+- Status: Accepted
+- Date: 2026-12-14
+- Supersedes: [0006](0006-codex-read-only-second-agent.adr)
+
+Roles stay as in ADR 0006, with one change: when Claude is out of quota, I can hand a task to
+agy (Antigravity CLI), which then writes with Claude's rights and duties. One writer at a time,
+and I decide every takeover.
+
+## Technical details
+- **Problem**: ADR 0006 makes Claude the only agent that writes code, so work stops whenever
+  Claude hits its usage limit. ai-memory (installed 2026-12-14) now carries context across
+  Claude, Codex and agy, so another agent could continue.
+- **Roles** (replacing 0006's list):
+  - Me: design decisions, ADR approvals, and every writer handoff.
+  - The active writer: Claude by default; agy only while I have handed it a task. The
+    active writer is the only agent that writes code, commits and opens PRs.
+  - Codex: unchanged. Reviews, audits and writes docs, never edits code; its findings go to
+    the active writer, who verifies and fixes them.
+- **Takeover** (Codex critique 2026-12-14: an ai-memory claim alone gives no branch
+  ownership, and a hard quota cutoff can leave no handoff):
+  - Prerequisite (Codex PR review): agy gets the writer role only once an agy merge guard
+    equivalent to ADR 0003's hook is installed and verified to deny PR merges (CLI and MCP)
+    and pushes to `main`. Claude's hook doesn't run in agy, and branch protection alone
+    still lets an agent merge a PR that needs 0 approvals. The guard is its own ADR in
+    `zero-g`.
+  - Only I start a takeover, by starting agy on the task myself. Claude never launches agy.
+  - Before writing, the incoming writer (agy, or Claude coming back) always:
+    - fetches the remote branch and compares `HEAD` with what it fetched (`git fetch
+      origin refs/heads/<branch>`, then `git rev-list --left-right --count
+      HEAD...FETCH_HEAD`; a single-branch clone can leave `origin/<branch>` stale),
+      resolving any divergence first, since the other writer may have pushed from another
+      checkout. If the branch isn't on `origin`, a merged or closed PR for it means stop
+      and ask me. No PR at all is inconclusive (a writer can be cut off between push and
+      PR creation): any sign of an earlier push (tracking ref, reflog, handoff, session
+      log) means stop and ask me; with none, it was never pushed and the other checks
+      still apply;
+    - on a takeover, inspects the outgoing writer's checkout (the worktree path from the
+      handoff, or `git worktree list`) for local commits and any uncommitted work, continues
+      from that work or asks me before editing without it, and asks me how to recover it if
+      that checkout can't be found;
+    - reads `git status` and the staged and unstaged diff;
+    - finds the interrupted session (its id in the handoff, or branch and time) and reads
+      its newest raw observations in ai-memory, not only
+      its summary notes, because a cutoff can leave the notes and any handoff older than
+      the last work, and git doesn't show a failed test or an unwritten decision;
+    - uses a handoff only if its recorded branch and commit match what it found.
+    It tells me what it found before writing.
+  - Handing back: the writer commits, pushes after the usual Codex review (ADR 0007; out of
+    quota before it, it doesn't push), then writes an ai-memory handoff
+    that records the repo, branch, worktree path and commit. I say who has the branch if
+    it's unclear.
+  - `continues` is not part of this flow: 4.1.1 has no `agy` target, and its
+    `antigravity` target looks for an `antigravity` binary that isn't installed (checked
+    2026-12-14).
+- **Gemini tests** ([0011](0011-gemini-writes-tests.adr), added 2026-12-14 when both ADRs
+  met on `main`, Codex review of the rebase): during the 0011 pilot I don't hand agy a task
+  in a repo allowed in `gemini.py` (now ai-gateway). agy runs the same Gemini model that
+  writes the tests there, so a takeover would put code and tests on one model, and agy's
+  workflow in `zero-g` has no Gemini checkpoint either.
+- **Duties that come with the writer role** (ADRs 0007-0009, 0011): the active writer runs all
+  four fixed Codex checkpoints (PR review, ADR critique, root cause before bug fixes, second
+  auditor), records skips and quotes Codex in full to me. For docs it shows me the full diff
+  and runs `docs-apply` only after I approve it (ADR 0009); the approval stays mine. agy calls Codex through the same launcher
+  (`~/projects/claude/plugins/workflow/skills/codex/codex.py`).
+- **Still from 0006, restated**: Codex's workflow calls (the four checkpoints and docs) are
+  made by the active writer, read-only, through the CLI (commands now per ADRs 0008 and
+  0009). Other paths stay: I can talk to Codex directly, and roundtable seats can ask it
+  where ADR 0010's matrix allows; Codex never blocks work when it's
+  unavailable; every call spends my OpenAI quota.
+- **Changes this needs once accepted**: the `codex` skill's Roles section; `github-flow`'s
+  "One branch per change", so Claude checks for agy's work before editing a branch, in
+  the instructions it loads before every change; Codex's
+  `~/.codex/AGENTS.md` and `~/projects/codex/AGENTS.md` ("Claude writes all code" becomes "the
+  active writer"), through Codex's own repo; agy's skills in `zero-g` (its own ADR).
+- **Consequences**: work continues when Claude is out. Two writers are still possible if
+  I start agy on a branch where Claude is active; the takeover check makes that visible
+  rather than impossible.
+
+## Technologies and alternatives
+- Involved: agy 1.5.30, ai-memory 3.7.5 (handoffs, session notes), Codex CLI 0.172.0.
+- Alternatives:
+  - agy read-only, like Codex: nothing gets written while Claude is out.
+  - Codex as backup writer: undoes the read-only design ADRs 0006-0009 are built on.
+  - Automatic takeover when Claude hits its limit: no reliable signal for a hard cutoff,
+    and an unattended writer is what claude-codex-handoff's own README warns about.
