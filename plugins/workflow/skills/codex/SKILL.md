@@ -5,14 +5,18 @@ description: Talk to OpenAI Codex, my read-only second agent, through its CLI. U
 
 # Codex: read-only second agent
 
-Decisions: ADRs 0006-0009 in my `claude` repo.
+Decisions: ADRs 0007-0009, 0011 and 0012 (which replaced 0006) in my `claude` repo.
 
 ## Roles
-- **Me**: design decisions and ADR approvals.
-- **You (Claude)**: the only agent that writes code, except Go tests in repos where Gemini
-  writes them as text you apply (`gemini` skill, ADR 0011).
+- **Me**: design decisions, ADR approvals, and every writer handoff.
+- **The active writer**: you (Claude) by default; agy (Antigravity CLI) only while I have
+  handed it a task, and only once agy's own merge guard is installed and verified (ADR 0012).
+  The active writer is the only agent that writes code (except Go tests Gemini proposes as
+  text for the active writer to apply: `gemini` skill, ADR 0011), and it
+  makes the workflow calls below. (I can still talk to Codex directly, and roundtable seats
+  can ask it per ADR 0010.)
 - **Codex**: reviews, audits, writes docs. **Never edits code.** Its findings come back to
-  you; you verify each one and make the fixes yourself.
+  the active writer, who verifies each one and makes the fixes.
 
 ## When: every time, not when it seems useful (ADR 0007)
 | Trigger | What Codex does | Where the result goes |
@@ -69,7 +73,7 @@ any directory. Never call `codex` directly. No Codex call can write: docs come b
   executables or untracked files.
 - Output: a card with `repo`, `manifest`, `sha256`, `files` (`~` changed, `+` new), the exact
   `next` command, then the full diff. Show me the full diff (the redaction rule below
-  applies), then run the `next` command. It refuses a changed manifest or a file changed meanwhile, re-checks the paths,
+  applies), wait for my explicit approval, and only then run the `next` command. It refuses a changed manifest or a file changed meanwhile, re-checks the paths,
   writes the exact text, and deletes the manifest.
 - Exit 2, `✗ Codex docs: rejected, nothing written`, then one `•` line per reason: tell me, and fix
   the prompt, run `docs` again (a file changed meanwhile), or write those files yourself.

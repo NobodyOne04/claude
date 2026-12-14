@@ -1,6 +1,6 @@
 ---
 name: github-flow
-description: Branches, pull requests, changelog, CLAUDE.md and review rules for my GitHub repos. Use whenever you start a change in a repo with a GitHub remote, before creating a branch, committing, pushing, opening or updating a PR, answering PR review comments, cleaning up after I say a PR is merged, or cutting a release/version.
+description: Branches, pull requests, changelog, CLAUDE.md and review rules for my GitHub repos. Use whenever you start a change in a repo with a GitHub remote, before the first edit when resuming or continuing interrupted work on a branch (agy may have written on it), before creating a branch, committing, pushing, opening or updating a PR, answering PR review comments, cleaning up after I say a PR is merged, or cutting a release/version.
 ---
 
 # GitHub flow
@@ -32,6 +32,34 @@ If the work comes from a GitHub issue, put its number first in the slug and clos
 PR body: `bug/42-login-crash` + `Closes #42`.
 
 One branch is one topic. Something unrelated comes up: new branch, new PR.
+
+Back on a branch after a break, or resuming an interrupted session: agy may have written on
+it meanwhile (ADR 0012). First, who has the task: if agy has it (I handed it over and
+haven't handed it back), only look, change nothing, and wait for me to hand it back, even
+if agy has stopped. Then, before editing:
+- `git fetch origin refs/heads/<branch>`, then compare `HEAD` with what it fetched
+  (`git rev-list --left-right --count HEAD...FETCH_HEAD`; not `origin/<branch>`, which a
+  single-branch clone leaves stale): only behind, fast-forward (keeping local changes)
+  before editing; diverged, resolve it first;
+  if the branch isn't on `origin`, check `gh pr list --head <branch> --state all`: a merged
+  or closed PR means stop and ask me. No PR proves nothing (a writer can be cut off
+  between push and PR): if a tracking ref, the reflog, a handoff or the session log shows
+  it was ever pushed, stop and ask me; only with no sign of a push, carry on;
+- after a known or suspected takeover, also check the other writer's checkout (worktree
+  path from the handoff, or `git worktree list`) for local commits and any uncommitted
+  work (staged, unstaged, untracked). Found some: continue from it, or ask me before
+  editing without it. Can't find the checkout: ask me;
+- read `git status` and the staged and unstaged diff of your own checkout;
+- where ai-memory is installed: find the interrupted session (by its id in the handoff, or
+  by branch and time; none after a normal break is fine) and read
+  its newest raw observations in ai-memory, not only its notes (a cutoff can leave notes
+  and handoffs older than the last work);
+- use a handoff from agy only if its recorded branch and commit match.
+Tell me what you found before the first edit. If it's unclear who has the branch, stop and
+ask me. When
+you hand a branch back, commit, push it (after the Codex review, like any push) and record
+repo, branch, worktree and commit in the ai-memory handoff. Out of quota before the review:
+don't push; the worktree path in the handoff lets the next writer find the work.
 
 A `bug/` or `hotfix/` branch: before fixing, get Codex's own root-cause analysis (`codex`
 skill) and note in the PR body where you and Codex agreed or differed.
