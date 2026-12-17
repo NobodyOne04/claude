@@ -6,21 +6,25 @@ description: Map, conventions and checks for my dotfiles repos (zsh, nvim, tmux,
 # Dotfiles
 
 I run the same configs on a Mac and an Arch Linux desktop (Hyprland, "archminimal").
-Every config is its own git repo under `~/projects/`, symlinked into place.
+Every config is its own git repo, symlinked into place. On the Mac the repos sit in `~/projects/`.
+On Arch, `zsh`, `tmux` and `nvim` sit in `~/.local/src/` (archminimal-setup ADR-0014), and the
+`archminimal-*` repos in `/opt/archminimal/` are root's (ADR-0013: edit a working copy in
+`~/projects/`, never root's checkout). The agent repos `claude`, `codex` and `zero-g` sit in
+`~/.agents/` on both (ADR-0015).
 Edit the repo, never the symlink target's copy, and never a `.bak-*` file.
 
 ## Map
 
-| Repo (`~/projects/…`) | GitHub | Linked to | What |
+| Repo | GitHub | Linked to | What |
 |---|---|---|---|
 | `zsh` | `NobodyOne04/zsh` | `~/.zshrc`, `~/.config/{git,direnv,atuin,lazygit}/…` | shell, prompt (p10k), aliases, helpers, git config + global hooks, direnv, atuin, lazygit |
 | `nvim` | `NobodyOne04/nvim` | `~/.config/nvim` | Neovim (lazy.nvim) |
 | `tmux` | `NobodyOne04/tmux` | `~/.config/tmux`, `~/.local/bin/tms` | tmux, `tms` session picker |
 | `~/.config/ghostty` (not linked, the repo itself) | `NobodyOne04/ghostty` | — | Ghostty terminal |
 | `archminimal-hypr` | `NobodyOne04/archminimal-hypr` | Arch only (`make install`): `~/.config/{hypr,quickshell/archminimal,kitty,fastfetch}` | Arch desktop "archminimal-hypr": Hyprland (Lua config), Quickshell bar / launcher / lock screen / notifications, kitty. Runs in an Arch VM. Was `hyprland` |
-| `archminimal-greeter` | `NobodyOne04/archminimal-greeter` (private) | Arch, system-wide (`sudo make install`) | login screen: greetd + Quickshell greeter (was `sddm-login`); the lock screen in `archminimal-hypr` copies its look |
+| `archminimal-greeter` | `NobodyOne04/archminimal-greeter` | Arch, system-wide (`sudo make install`) | login screen: greetd + Quickshell greeter (was `sddm-login`); the lock screen in `archminimal-hypr` copies its look |
 | `archminimal-setup` | `NobodyOne04/archminimal-setup` | — | one-command setup of all of the above on a fresh Arch machine (shell + editor on macOS): clones the repos, runs their installers. Was `linux_setup` |
-| `claude` | `NobodyOne04/claude` | Claude plugin marketplace | skills, plugins, MCP (this skill lives here) |
+| `claude` (`~/.agents/claude`) | `NobodyOne04/claude` | Claude plugin marketplace | skills, plugins, MCP (this skill lives here) |
 
 Check what is linked: `make status` in `zsh`, `tmux` and (on Arch) `archminimal-hypr`; `readlink ~/.config/nvim`.
 

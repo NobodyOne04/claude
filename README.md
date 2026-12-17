@@ -5,7 +5,8 @@ The repo is a plugin marketplace, so every machine installs from it the same way
 
 ## Install
 
-On a new machine, clone the repo and run `make setup`. It adds this repo as a marketplace,
+On a new machine, clone the repo into `~/.agents/claude`, next to the other agent repos (`codex`, `zero-g`), and
+run `make setup`; archminimal-setup's `setup agents` does both (its ADR-0015). It adds this repo as a marketplace,
 installs every plugin (plus `rust-analyzer-lsp`, `security-guidance` and `github`
 (needs `GITHUB_PERSONAL_ACCESS_TOKEN` set) from the official marketplace, and
 [ponytail](https://github.com/DietrichGebert/ponytail), which this marketplace lists pinned to a
