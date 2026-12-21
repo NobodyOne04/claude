@@ -34,6 +34,8 @@ for _f in ("apps", "plugins", "remote_plugin", "browser_use", "browser_use_exter
            "hooks"):  # hooks run on the host, outside the sandbox
     FIXED += ["--disable", _f]
 UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+EFFORTS = ("low", "medium", "high", "xhigh", "max")  # not ultra: it delegates to sub-agents
 SKIPPED, RERUN, REJECTED = 3, 4, 2
 
 
@@ -205,8 +207,20 @@ def codex_exec(args, prompt, repo):
     return thread, message
 
 
+def model_args(a):
+    # built here from checked values: the only -c a caller can add, and only this key
+    out = []
+    if a.model:
+        if not MODEL.fullmatch(a.model):
+            raise Skip("model name not allowed")
+        out += ["--model", a.model]
+    if a.effort:
+        out += ["-c", f'model_reasoning_effort="{a.effort}"']
+    return out
+
+
 def ask(a, prompt):
-    thread, message = codex_exec([], prompt, a.repo)
+    thread, message = codex_exec(model_args(a), prompt, a.repo)
     if not UUID.fullmatch(str(thread)):
         raise Skip("no valid thread id from codex")
     return card("◆", "Codex · ask", [("thread", thread), ("mode", SAFETY)], message)
@@ -215,7 +229,7 @@ def ask(a, prompt):
 def resume(a, prompt):
     if not UUID.fullmatch(a.thread_id):
         raise Skip("thread id is not a UUID")
-    thread, message = codex_exec(["resume", a.thread_id], prompt, a.repo)
+    thread, message = codex_exec(["resume", a.thread_id, *model_args(a)], prompt, a.repo)
     thread = thread or a.thread_id
     if not UUID.fullmatch(str(thread)):
         raise Skip("no valid thread id from codex")
@@ -499,10 +513,14 @@ def main(argv):
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("ask")
     p.add_argument("--repo")
+    p.add_argument("--model")
+    p.add_argument("--effort", choices=EFFORTS)
     p.set_defaults(fn=ask, reads_prompt=True)
     p = sub.add_parser("resume")
     p.add_argument("thread_id")
     p.add_argument("--repo")
+    p.add_argument("--model")
+    p.add_argument("--effort", choices=EFFORTS)
     p.set_defaults(fn=resume, reads_prompt=True)
     p = sub.add_parser("review")
     p.add_argument("--base", default="origin/main")
@@ -624,6 +642,16 @@ sys.exit(int(os.environ.get("FAKE_RC", "0")))
 
     rc, text, seen = call(["resume", tid], "q")
     assert rc == 0 and seen["argv"][:3] == ["exec", "resume", tid] and has_fixed(seen["argv"])
+
+    rc, text, seen = call(["ask", "--model", "gpt-6.3-astra", "--effort", "xhigh"], "q")
+    v = seen["argv"]
+    assert rc == 0 and v[1:5] == ["--model", "gpt-6.3-astra", "-c", 'model_reasoning_effort="xhigh"']
+    assert v.count("-c") == 4 and any(v[i:i + len(want)] == want for i in range(len(v))), v
+    rc, text, seen = call(["resume", tid, "--model", "gpt-6.3-astra"], "q")
+    assert rc == 0 and seen["argv"][:5] == ["exec", "resume", tid, "--model", "gpt-6.3-astra"]
+    for bad in (["--model", "-x"], ["--model", "a b"], ["--model", "m\n"], ["--effort", "ultra"]):
+        rc, text, seen = call(["ask", *bad], "q")
+        assert rc == SKIPPED and seen is None, (bad, text)
     for bad_id in ("--last", "abc", tid + "x", tid + "\n"):
         rc, text, seen = call(["resume", "--", bad_id], "q")
         assert rc == SKIPPED and seen is None and "not a UUID" in text, (bad_id, text)
