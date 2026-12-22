@@ -74,7 +74,8 @@ when it gets long.>
 
 ## Workflows
 **Create**: confirm it's architecturally significant → read related ADRs → draft from the
-template → Codex critiques the draft, every time (`codex` skill): take the points you agree
+template → Codex critiques the draft, every time (`codex` skill), and agy gives its view as the engineer who may
+build it (`agy` skill, in the repos it may see): take the points you agree
 with, list the rest with why → show me → on explicit approval set `Accepted` and save. If I want the draft kept
 before deciding, save it as `Proposed`.
 
