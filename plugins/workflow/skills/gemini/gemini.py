@@ -368,7 +368,8 @@ def run_agy(prompt, state_dir, work, permissions, extra=(), conversation=None):
             finally:
                 kill_group(p.pid)  # anything it left behind
         if p.returncode:
-            raise Skip("unavailable")
+            with open(err_path, "rb") as f:
+                raise Skip("quota used up" if b"RESOURCE_EXHAUSTED" in f.read() else "unavailable")
         if os.path.getsize(out_path) > MAX_OUT or os.path.getsize(err_path) > MAX_OUT:
             raise Skip("incomplete")
         with open(out_path, encoding="utf-8", errors="replace") as f:

@@ -18,7 +18,12 @@ bounded tasks through a launcher, checks the result and commits it.
   - asked to edit code, it declined because of its role rule;
   - with the Gemini launcher's isolated profile (login only: no rules, hooks, MCP) and allow rules for its worktree alone,
     it edited code and wrote tests; reading and writing outside the worktree and writing `.git/hooks` were refused; a shell
-    command on the deny list was refused without ending its turn.
+    command on the deny list was refused without ending its turn;
+  - inside its folder agy may write any file, whatever the allow rules say. So the launcher checks afterwards: a file outside
+    `--files` voids the diff and the run can't be resumed;
+  - a hook in the folder's `.agents` runs when agy starts, whatever the deny list says. The launcher refuses repos that have
+    one, and puts a plain file in its place so agy can't create it. Whether agy would load one mid-turn is not known: my
+    quota ran out during that test. The plain files are tested with a fake agy only.
 - **How a task runs**: `agy.py`, a launcher next to `codex.py` (stdlib, `--test`):
   1. `task --repo DIR --base REF --files …`, the task on stdin: what to change, the interfaces it needs, how it will be
      checked. The launcher creates a new worktree for agy from that commit and records its hash. Uncommitted

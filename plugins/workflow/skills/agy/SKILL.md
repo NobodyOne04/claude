@@ -37,6 +37,7 @@ heredoc ending in `AGY_TASK_END`.
 - A good task: what to change and why (paste the ADR excerpt if it isn't committed), the interfaces it must fit, how you will
   test it. Name every file it may touch, new ones too; anything else is refused. agy can't run or search with a shell.
 - `Makefile`, CI, hooks, `.git*`, `.env*`, `docs/adr/` and agent instruction files are yours; the launcher refuses them.
+- "quota used up": it can take days to reset. Write `failed (quota)` under `## agy`, do the work yourself; never wait for it.
 - Exit 2: rejected, the `✗` lines say why. 3: skipped, or agy stopped early (what it left is shown, not applicable). 4: do what it
   says and run it again. Rejected or stopped runs can be resumed or dropped.
 

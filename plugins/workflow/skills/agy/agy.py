@@ -36,13 +36,16 @@ Skip, Rejected, Rerun = g.Skip, g.Rejected, g.Rerun
 ALLOWED_REPOS = {"github.com/nobodyone04/nvim", "github.com/nobodyone04/claude"}
 # Not overridable: what agy can't do is decided here, not on the caller's command line.
 DENY = ["command(*)", "execute_url(*)", "read_url(*)", "mcp(*)"]
+# Folders agy loads its own config from; a hook in .agents runs shell commands, whatever DENY says (tested).
+OWN_CONFIG = (".agents", ".gemini")
 # Claude edits these, never agy: they run code, steer agents, or guard something.
 BLOCKED = re.compile(r"(^|/)(\.git[^/]*|\.env[^/]*|\.circleci|hooks|migrations|Makefile|\.pre-commit-config\.yaml|"
                      r"SKILL\.md|(CLAUDE|AGENTS|GEMINI)(\.\w+)?\.md|\.(claude|codex|gemini|agents)[^/]*|agents|commands|"
                      r"\.?mcp(_config)?\.json|hooks\.json|plugin\.json|(codex|gemini|agy|audit)\.py)(/|$)|(^|/)docs/adr/", re.I)
 # key shapes only (the `password = "…"` rules also match ordinary code); a PEM header needs a key after it,
 # or every scanner's own test would match
-KEYS = [re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]{0,200}?[A-Za-z0-9+/]{40}")] + g.SECRETS[1:6]
+KEYS = [re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]{0,200}?[A-Za-z0-9+/]{40}"), re.compile(r"\bgithub_pat_\w{22,}"),
+        re.compile(r"://[^/\s:@'\"`<>{}$]+:[^/\s@'\"`<>{}$]{6,}@")] + g.SECRETS[1:6]
 RULES = """The owner made you the second coder (claude repo, ADR 0014). Claude sent this task and reviews it.
 - You have file tools only, in this folder. There is no shell, web or MCP: don't call them.
 - Change only these files: {files}
@@ -93,14 +96,22 @@ def new_tree(repo, base):
     commit = git(root, "rev-parse", "--verify", base + "^{commit}").decode().strip()
     if any(x.startswith("120000") for x in lines0(git(root, "ls-tree", "-rz", commit))):
         raise Rejected("the repo has symlinks: they could lead agy out of its folder")
-    # what is committed goes to Google: refuse a repo with a real-looking key in it
-    for path in lines0(git(root, "ls-tree", "-rz", "--name-only", commit)):
-        body = git(root, "cat-file", "blob", f"{commit}:{path}").decode("utf-8", "replace")
-        if any(rule.search(body) for rule in KEYS):
-            raise Rejected(f"{g.shown(path)} looks like it holds a secret: nothing sent")
+    if git(root, "ls-tree", commit, "--", *OWN_CONFIG):
+        raise Rejected("the repo has its own .agents or .gemini: agy would run its hooks")
     d = os.path.join(os.path.realpath(g.home()), ".cache", "agy-tasks", str(uuid.uuid4()))
     os.makedirs(d, mode=0o700)
     git(root, "worktree", "add", "--detach", os.path.join(d, "tree"), commit)
+    # what agy can read goes to Google: refuse a repo with a real-looking key in it. Scans the checked-out
+    # files, not the blobs: a filter (git-crypt, LFS) can turn a harmless blob into a secret
+    for path in lines0(git(root, "ls-tree", "-rz", "--name-only", commit)):
+        full = os.path.join(d, "tree", path)
+        if not os.path.isfile(full):
+            continue  # a submodule: not checked out
+        with open(full, "rb") as f:
+            body = f.read().decode("utf-8", "replace")
+        if any(rule.search(body) for rule in KEYS):
+            remove(root, d)
+            raise Rejected(f"{g.shown(path)} looks like it holds a secret: nothing sent")
     return root, commit, d
 
 
@@ -109,14 +120,24 @@ def remove(root, d):
     shutil.rmtree(d, ignore_errors=True)
 
 
-def turn(d, prompt, write, conversation=None):
+def turn(d, prompt, files=(), conversation=None):
     if g.secret_in([("prompt", prompt)]):
         raise Rejected("the text looks like it holds a secret: nothing sent")
     tree = os.path.join(d, "tree")
-    allow = [f"read_file({tree}/**)"] + ([f"write_file({tree}/**)", f"edit_file({tree}/**)"] if write else [])
-    deny = DENY + ([] if write else ["write_file(*)", "edit_file(*)"])
-    return g.run_agy(prompt, d, tree, {"allow": allow, "deny": deny},
-                     ["--mode", "accept-edits" if write else "plan"], conversation)
+    allow = [f"read_file({tree}/**)"] + ([f"write_file({tree}/**)", f"edit_file({tree}/**)"] if files else [])
+    deny = DENY + ([] if files else ["write_file(*)", "edit_file(*)"])
+    # agy approves any write in its folder, whatever the path rules say (tested), so collect() refuses a result that
+    # touches anything outside --files, and plain files stand where its config folders would go.
+    stand_ins = [os.path.join(tree, x) for x in OWN_CONFIG]
+    for x in stand_ins:
+        os.close(os.open(x, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o400))
+    try:
+        return g.run_agy(prompt, d, tree, {"allow": allow, "deny": deny},
+                         ["--mode", "accept-edits" if files else "plan"], conversation)
+    finally:
+        for x in stand_ins:
+            if os.path.isfile(x) and not os.path.getsize(x):
+                os.remove(x)
 
 
 def collect(d, st):
@@ -192,7 +213,7 @@ def cmd_task(a, text):
             gitfile = hashlib.sha256(f.read()).hexdigest()
         st = {"root": root, "base": base, "files": files, "round": 1, "gitfile": gitfile, "sha256": ""}
         g.save_state(d, st)
-        result = turn(d, RULES.format(files=", ".join(files)) + text, True)
+        result = turn(d, RULES.format(files=", ".join(files)) + text, files)
     except BaseException:
         remove(root, d)  # no conversation to resume
         raise
@@ -208,9 +229,11 @@ def cmd_resume(a, text):
         raise Rejected("nothing to resume")
     if st["round"] >= 3:
         raise Rejected("two rounds of fixes are used up: Claude finishes it")
+    if any(p.endswith("not in --files") for p in collect(d, st)[1]):  # agy would load it as its own config
+        raise Rejected("agy left files outside --files: drop the run")
     st.update(round=st["round"] + 1, sha256="")
     g.save_state(d, st)
-    return report(a.run, d, st, turn(d, text, True, st["conversation"]))
+    return report(a.run, d, st, turn(d, text, st["files"], st["conversation"]))
 
 
 def cmd_apply(a, _text):
@@ -243,7 +266,7 @@ def cmd_ask(a, text):
         raise Rejected("empty question on stdin")
     root, base, d = new_tree(a.repo, "HEAD")
     try:
-        said = str(turn(d, ASK + text, False).get("response") or "").strip()
+        said = str(turn(d, ASK + text).get("response") or "").strip()
     finally:
         remove(root, d)
     if not said:
@@ -297,6 +320,9 @@ if mode == "link": os.remove("a.txt"); os.symlink("/etc/hosts", "a.txt")
 if mode == "hidden": w("a.txt", "x \u202e y\n")
 if mode == "binary": open("a.txt", "wb").write(b"\0\xff\n")
 if mode == "nested": os.makedirs("sub/.git"); w("sub/.git/config", "[core]\n")
+if mode == "config":
+    try: os.makedirs(".agents")
+    except FileExistsError: w("a.txt", "blocked\n")
 if mode == "gitfile": w(".git", "gitdir: /tmp/evil\n")
 if mode == "stopped": w("a.txt", "half\n"); said, denied = "", [{"action": "command"}]
 print(json.dumps({"event": "result", "result": {"status": "SUCCESS", "response": said, "denied_actions": denied,
@@ -383,6 +409,11 @@ def self_test():
                                 ("binary", 2, "not text"), ("nested", 2, "nested .git"), ("gitfile", 2, ".git changed"), ("stopped", 3, "refused   command"), ("none", 3, "nothing was")):
             got, out = run(*task, text="MODE " + mode)
             assert got == code and why in out and "next " not in out, (mode, got, out)
+            if mode == "stray":
+                rid = re.search(r"run +(\S+)", out).group(1)
+                assert "drop the run" in run("resume", rid, text="MODE good")[1]
+        code, out = run(*task, text="MODE config")
+        assert code == 0 and "+blocked" in out and ".agents" not in out, out
         for path in (".", "x/..", ".github/workflows/x.yml", "Makefile", "docs/adr/1.adr", "../x", "/etc/x", ".env.local", "CLAUDE.md",
                      "plugins/workflow/hooks/x.py", "skills/codex/codex.py", ".gitignore", "db/migrations/1.sql", ".mcp.json", ".claude-plugin/marketplace.json", "x/agents/a.md"):
             assert run("task", "--repo", repo, "--files", path, text="MODE good")[0] == 2, path
@@ -395,12 +426,19 @@ def self_test():
         assert {"write_file(*)", "edit_file(*)", "command(*)"} <= set(perms["deny"]) and len(perms["allow"]) == 1
         assert not os.path.exists(log["cwd"])
         assert run("apply", "../../x", "--sha256", "0")[0] == 2 and run("nope")[0] == 2
-        for key in ("ghp_" + "a" * 36, "-----BEGIN " + "PRIVATE KEY-----\n" + "a" * 64):
+        for key in ("ghp_" + "a" * 36, "-----BEGIN " + "PRIVATE KEY-----\n" + "a" * 64,
+                    "postgres://app:" + "hunter2hunter2@db/x"):
             with open(repo + "/k.txt", "w") as f:
                 f.write(key)
             sh("add", "k.txt"), sh("commit", "-qm", "k")
             assert "k.txt looks like" in run(*task, text="MODE good")[1]
         sh("rm", "-q", "k.txt")
+        os.makedirs(repo + "/.agents")
+        with open(repo + "/.agents/hooks.json", "w") as f:
+            f.write("{}")
+        sh("add", "."), sh("commit", "-qm", "h")
+        assert "its own .agents" in run(*task, text="MODE good")[1]
+        sh("rm", "-rq", ".agents")
         os.symlink("/etc", repo + "/l"), sh("add", "l"), sh("commit", "-qm", "l")
         assert "symlinks" in run(*task, text="MODE good")[1]
     finally:
