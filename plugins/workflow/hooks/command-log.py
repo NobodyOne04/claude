@@ -114,9 +114,9 @@ def split(s):
 
 
 # looked up once, then taken whole: backtracking inside a long word would be quadratic
-NAME = (r"(?<![\w.-])(?=[\w.-]*(?:TOKEN|SECRET|PASS|KEY|CREDENTIAL|_AUTH|AUTHORIZATION|COOKIE|X-AUTH))"
+NAME = (r"(?<![\w.-])(?=[\w.-]*(?:TOKEN|SECRET|PASS|PWD|KEY|CREDENTIAL|_AUTH|AUTHORIZATION|COOKIE|X-AUTH))"
         r"[\w.-]++")
-NAMED = re.compile("(?!key=lambda)" + NAME + r"(?:\\?[\"'])?\]?\s*[=:]\s*", re.I)
+NAMED = re.compile(r"(?!key=lambda|(?-i:(?:OLD)?PWD=))" + NAME + r"(?:\\?[\"'])?\]?\s*[=:]\s*", re.I)
 FLAG = re.compile(r"--?(?:" + NAME.replace(r"(?<![\w.-])", "") + ")", re.I)
 HAS_NAME = re.compile(NAME, re.I)
 # tool: its short options whose value is a secret, and long ones NAME doesn't catch
@@ -203,7 +203,8 @@ def mask_command(toks, depth, hide_args):
         rest = setter and named or hide_args and n > 1 or any(
             t in names and verb in map(str.lower, names[:n - 1]) for t, verb in login.items())
         if hide_next or rest:
-            hide_next = False
+            # an option here means the one before took no value: the secret is still to come
+            hide_next = bool(FLAG.fullmatch(b) or b in longs or short and (m := short.fullmatch(w)) and not m[2])
             out.append(MASK)
             continue
         setter = setter or b in ("set", "put", "config") or b in ("create", "add") and bool({"secret", "secrets"} & set(names))
@@ -241,8 +242,12 @@ def mask(s, depth=0):
     out, reader = "", [False] * len(commands)  # does this pipeline go on to a possible secret reader?
     for i in range(len(seps) - 1, -1, -1):
         reader[i] = seps[i] == "|" and (programs[i + 1] not in PLAIN_READERS or reader[i + 1])
+    # `(…) | x`, `{ …; } | x`, `done | x`: any echo before it may be what x reads
+    ends = [([t for k, t in c if k == "word"] or [""])[-1] for c in commands]
+    grouped = any(reader[i] and ends[i] in ("", "}", "done", "fi", "esac") for i in range(len(seps)))
     for i, c in enumerate(commands):
-        out += mask_command(c, depth, reader[i] and programs[i] in ("echo", "printf"))
+        echoes = any(k == "word" and os.path.basename(bare(t)) in ("echo", "printf") for k, t in c)
+        out += mask_command(c, depth, echoes and (reader[i] or grouped))
         out += seps[i] if i < len(seps) else ""
     return out
 
@@ -538,7 +543,10 @@ def self_test():
         "%c -b 'session=%%' https://a", "redis-cli AUTH %%", "git config --global github.token %%",
         "python -c 'import os; os.environ[\"API_TOKEN\"]=\"%%\"'",
         "command printf '%s' %% | docker login --password-stdin",
-        "cat <<EOF\n%%", "cat <<E\"O\"F\n%%\nEOF", "cat << $(x)\n%%", "echo '%%",
+        "MYSQL_PWD=%% mysql", "x --pwd %%", "gpg --no-symkey-cache --passphrase %%",
+        "if true; then echo %% | docker login --password-stdin; fi", "sudo -u bob echo %% | gh auth login",
+        "(echo %%) | gh auth login", "{ echo a; echo %%; } | gh auth login",
+        "for i in 1; do printf %%; done | gh auth login", "cat <<EOF\n%%", "cat <<E\"O\"F\n%%\nEOF", "cat << $(x)\n%%", "echo '%%",
     ):
         cmd = cmd.replace("%c", "curl").replace("%u", "-u me:%%").replace("%%", "S3CR3T")  # spelled out, the fixtures would trip gitleaks
         assert "S3CR3T" not in clean(cmd), (cmd, clean(cmd))
@@ -548,7 +556,7 @@ def self_test():
                 "ssh git@host", "curl -sS https://h/x -o out", "redis-cli -p 6379 ping",
                 "echo 'a|b' | grep a && echo done", "git commit -m \"it's done\"", "docker run -p 80:80 app",
                 "x=\"$(git rev-parse \"HEAD\")\" && echo \"$x\" 2>&1 >/dev/null", "git add src/keys.rs a b",
-                "python3 -c \"sorted(x, key=lambda y: y)\"", "for i in 1 2; do echo $i; done", "ls # it's", "python3 -c 'print(1 << 10)' ⏎ ls", "rg 'a|b' src", "echo $'it\\'s'", "echo $((1<<2))", "grep -n KEY f"):
+                "python3 -c \"sorted(x, key=lambda y: y)\"", "for i in 1 2; do echo $i; done", "ls # it's", "PWD=/tmp ls", "(echo a; echo b) | sort", "python3 -c 'print(1 << 10)' ⏎ ls", "rg 'a|b' src", "echo $'it\\'s'", "echo $((1<<2))", "grep -n KEY f"):
         assert clean(cmd) == cmd, clean(cmd)
     assert clean("cat <<'EOF' > f\na\nb\nEOF\nls") == "cat <<'EOF' (2 lines) > f ⏎ ls"
     assert clean("echo a\x1b[31m\u2028\u202eb\tc") == "echo a[31mb c"
