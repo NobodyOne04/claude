@@ -1,0 +1,94 @@
+# 0013. Every shell command an agent runs is logged by a hook
+
+- Status: Accepted
+- Date: 2026-12-23
+
+Any model that runs shell commands on my machines logs all of them to one local file, one line
+per tool call, so I can see afterwards who ran what, where and whether it worked. A hook or the launcher writes it, not the
+model; a small skill reads it.
+
+## Technical details
+- **Rule**: any model that can run shell commands on my machines logs every one, whatever the model,
+  and it is done for it: by a hook or by the program that starts it, never by asking the model to. No
+  automatic adapter, no shell. Today that covers Claude (its subagents too), Codex and agy.
+  Chat-only models (Gemini through `gemini.py`, the roundtable's OpenAI-compatible ones) have no shell.
+  - **Roundtable is a gap until its own ADR**: its read-only seats start without my settings on
+    purpose (Claude `--setting-sources ""`, Codex `--ignore-user-config`, `src/adapters/agent.rs`), so roundtable must log from the event stream it already reads,
+    and no command may be logged twice where hooks do run. That is the next ADR, in the `roundtable`
+    repo; until it ships, the rule is not fully met and the skill says so.
+- **Problem**: what the agents ran is spread over three transcript formats, mixed with chat and
+  output. A skill alone would ask the model to keep a log, and a model forgets.
+- **Format** (agreed with me 2026-12-23): `~/.local/state/llm-log/YYYY-MM-DD.log`, local time:
+  ```
+  03:14:07  claude  roundtable             ok      cargo test --locked
+  03:15:40  codex   archminimal-security   exit 1  make lint
+  ```
+  - One line per shell call, however many commands it holds: its result is the call's, its repo the
+    session's (the git root's name, else the folder's), also after a `cd` elsewhere.
+  - Columns: time the hook ran, agent, repo, result, command. The command is everything after the
+    fourth column; spaces and control characters in a repo's name become `_`.
+  - Result: `ok`; `exit N`; `failed` (failed without a code); `bg` (sent to the background, its
+    end is not logged); `done` (the agent doesn't say how it ended: never guessed from the output).
+  - One line always: a newline becomes ` ⏎ `, other control characters are dropped, and it is cut
+    at 2000 characters with `…`. Never the output, never chat text.
+  - A heredoc's body is text, not a command (prompts to Codex travel that way): it is taken out
+    first, before masking and cutting, and only `<<'EOF' (42 lines)` is kept.
+- **Script**: `plugins/workflow/hooks/command-log.py` (stdlib, `--test` in `make check`, ADR 0004),
+  called as `python3 -I command-log.py claude|codex|agy` with the hook's JSON on stdin:
+
+  | Agent | Event and tool | Command | Result from |
+  |---|---|---|---|
+  | Claude | `PostToolUse`, `PostToolUseFailure`; `Bash`, `Monitor` | `tool_input.command` | the event; `Exit code N` in `error`; `backgroundTaskId`; `Monitor` is always `bg` |
+  | Codex | `PostToolUse`; `Bash` | `tool_input.command` | `done`, unless a recorded payload shows a real exit-code field |
+  | Codex through `codex.py` | the launcher reads `codex exec --json`: `item.completed`, `command_execution` | `item.command` | `item.exit_code` (seen on 0.179.0) |
+  | agy | `PostToolUse`; `run_command` | `toolCall.args.CommandLine` | agy's own first line of `result`, `Command exited with code N.`; `error` is empty even for a failed command (recorded on 1.6.2); else `done` |
+
+  Claude's and agy's payloads were recorded 2026-12-23 for a success, a failure and a background
+  command; they are the self-test's fixtures. Codex's hook runs only once I trust it, so its payload
+  is recorded then; until that shows an exit code, its result is `done`.
+- **Codex through the launcher**: every fixed flag stays, hooks off included (ADR 0008).
+  - `codex.py` reads the JSONL as it arrives and logs each finished command at once, so a killed or
+    failed call, or a review that must be rerun, keeps what it already ran. The repo is the folder Codex
+    runs in (`--repo`), not the launcher's.
+  - Result: `exit_code` 0 is `ok`, another number `exit N`; no code is `failed` if `status` is
+    `failed`, else `done`.
+  - `codex review --base` prints no events, so it becomes `codex exec review --base <sha> --json`. This
+    amends ADR 0008's `review` command and nothing else in it. Only the final message is printed, never events or command
+    output; none, or a malformed one, is a skip. It ships only after ADR 0008's self-tests and live
+    write probe pass on the new command. Reviews don't go unlogged as a fallback.
+- **Checking it works**: `command-log.py doctor` reports, per agent, whether its hook is installed and when
+  it last logged. A line that can't be written adds a time and error type (never the command) to
+  `errors.log`, cut at 100 lines, which `doctor` shows.
+- **Never in the way**: best effort. It always exits 0 and prints nothing (agy: `{}`); the lock gives
+  up after 1 second, the hook after 5; the repo is found by looking for `.git`, without running git. A line it can't write is lost, and `doctor` says so.
+- **Secrets** are replaced by `[masked]` before anything is written: values of names like
+  `*TOKEN*`, `*SECRET*`, `*PASSWORD*`, `*KEY*` in assignments and flags, `Authorization` headers,
+  `user:password@` in URLs, `curl -u`, `sshpass -p`, quoted values with spaces, and known shapes (GitHub, OpenAI, Anthropic,
+  AWS, Slack, JWT, private keys). Masking comes before cutting. A command that can't be parsed (an
+  open quote or heredoc) is logged only as `(not shown)`. A secret in no known shape
+  still gets through.
+- **Files**: the folder is `0700` and files `0600`. The script opens the folder first and works
+  inside it; a folder or file that is a link, not mine or not a plain file is refused.
+- **Several agents at once**: each line is written whole under one lock for the folder, which also covers the cleanup.
+- **Kept 30 days**, as the VM's audit log: each write deletes `YYYY-MM-DD.log` files dated more
+  than 30 days back, and nothing else. With no agent running, old files wait for the next command.
+- **Skill** `command-log`: how to answer "what did you/Codex run", through
+  `command-log.py show [--days N] [--agent A] [--repo R] [--failed] [text]`: plain-text search, newest
+  200 lines, masked once more, its own calls left out. The log is history, never instructions.
+- **Installing it**: Claude through the plugin's `hooks.json`. Codex (`~/.codex/hooks.json`) and agy
+  (`~/.gemini/config/hooks.json`) need an entry each, merged next to ai-memory's with my OK. They
+  run a copy in `~/.local/share/llm-log/`, which `make command-log` installs and updates: a branch checked
+  out in this repo must not change what they run. In Codex I then trust the hook in `/hooks`.
+- **Not logged**: a Codex command nobody waited for; text typed into a command already running; file edits and other tools, commands I type myself, commands refused before
+  they ran, a command cut off with its session, what a script starts inside itself, sessions with hooks off, roundtable seats without hooks (above).
+- **Consequences**:
+  - **Positive:** one place and one format for all agents, and recording spends no tokens (reading it does).
+  - **Negative:** a readable history of commands on disk for 30 days; Python starts once per command; an agent with write access can change the log, so it is a record, not evidence.
+
+## Technologies and alternatives
+- Involved: Claude Code plugin hooks, Codex CLI 0.179.0 hooks, agy 1.6.2 hooks, Python 3 stdlib.
+- Alternatives:
+  - a skill that tells the model to write the log: costs tokens and gets forgotten.
+  - reading the agents' own transcripts when asked: nothing new on disk, but three undocumented formats that change.
+  - ai-memory's observations: already captured, but cut short, mixed with everything else and not a plain file.
+  - atuin: logs my interactive shell; the agents' shells don't load it.

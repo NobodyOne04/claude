@@ -5,7 +5,7 @@ OFFICIAL    := rust-analyzer-lsp@claude-plugins-official security-guidance@claud
 
 UNAME := $(shell uname -s)
 
-.PHONY: setup plugins lsp browser doctor check
+.PHONY: setup plugins lsp browser doctor command-log check
 
 ## setup: everything a fresh machine needs (plugins, language servers, browser)
 setup: plugins lsp browser doctor
@@ -44,6 +44,12 @@ doctor:
 		if command -v "$$b" >/dev/null; then echo "ok       $$b"; else echo "MISSING  $$b"; fi; done
 	@claude mcp list
 
+## command-log: install or update the copy Codex's and agy's hooks run (ADR 0013)
+command-log:
+	mkdir -p "$(HOME)/.local/share/llm-log"
+	install -m 700 plugins/workflow/hooks/command-log.py "$(HOME)/.local/share/llm-log/command-log.py"
+	@python3 -I "$(HOME)/.local/share/llm-log/command-log.py" doctor
+
 ## check: validate the marketplace and every plugin
 check:
 	claude plugin validate .
@@ -51,5 +57,6 @@ check:
 	sh plugins/workflow/hooks/test-guard.sh
 	python3 -I plugins/workflow/skills/plugin-audit/audit.py --test
 	python3 -I plugins/workflow/hooks/marketplace-branch.py --test
+	python3 -I plugins/workflow/hooks/command-log.py --test
 	python3 -I plugins/workflow/skills/codex/codex.py --test
 	python3 -I plugins/workflow/skills/gemini/gemini.py --test
