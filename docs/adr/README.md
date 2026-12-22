@@ -16,3 +16,4 @@ Format and lifecycle: `docs/adr/NNNN-short-title.adr`, statuses Proposed, Accept
 | [0010](0010-roundtable-setup-skill.adr) | A roundtable-setup skill for Claude (Codex gets a companion) | Accepted |
 | [0011](0011-gemini-writes-tests.adr) | Gemini writes the tests, as text Claude applies | Accepted |
 | [0012](0012-agy-is-the-backup-writer.adr) | agy is the backup writer when Claude is out | Accepted |
+| [0013](0013-command-log.adr) | Every shell command an agent runs is logged by a hook | Proposed |
