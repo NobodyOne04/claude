@@ -48,7 +48,8 @@ SECRETS = [re.compile(p) for p in (
     r"(?i)\b(password|passwd|secret|api_?key|token)\s*[:=]\s*[\"'`][^\"'`\n]{8,}[\"'`]",
     # unquoted, DSN style (password=hunter22;): may also stop Go code like `password = load()`
     r"(?i)\b(password|passwd|pwd)\s*(?<![:!<>=])=(?!=)\s*[^\s\"'`&;,)]{6,}",
-    r"://[^/\s:@]+:[^/\s@]+@")]  # user:password@host in a URL
+    r"://[^/\s:@]+:[^/\s@]+@",
+    r"\bgithub_pat_\w{22,}")]  # user:password@host in a URL
 # Terminal controls and bidi overrides: the card must show the bytes `apply` writes.
 HIDDEN = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\ud800-\udfff]")
 # Gemini's tests run on my machine: refuse the obvious ways a test reaches past the package.

@@ -44,8 +44,8 @@ BLOCKED = re.compile(r"(^|/)(\.git[^/]*|\.env[^/]*|\.circleci|hooks|migrations|M
                      r"\.?mcp(_config)?\.json|hooks\.json|plugin\.json|(codex|gemini|agy|audit)\.py)(/|$)|(^|/)docs/adr/", re.I)
 # key shapes only (the `password = "…"` rules also match ordinary code); a PEM header needs a key after it,
 # or every scanner's own test would match
-KEYS = [re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]{0,200}?[A-Za-z0-9+/]{40}"), re.compile(r"\bgithub_pat_\w{22,}"),
-        re.compile(r"://[^/\s:@'\"`<>{}$]+:[^/\s@'\"`<>{}$]{6,}@")] + g.SECRETS[1:6]
+KEYS = [re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]{0,200}?[A-Za-z0-9+/]{40}"),
+        re.compile(r"://[^/\s:@'\"`<>{}$]+:[^/\s@'\"`<>{}$]{6,}@")] + g.SECRETS[1:6] + g.SECRETS[-1:]
 RULES = """The owner made you the second coder (claude repo, ADR 0014). Claude sent this task and reviews it.
 - You have file tools only, in this folder. There is no shell, web or MCP: don't call them.
 - Change only these files: {files}
@@ -94,8 +94,8 @@ def new_tree(repo, base):
     if g.repo_identity(origin) not in ALLOWED_REPOS:
         raise Rejected("repo not allowed to send code to Google (ALLOWED_REPOS in agy.py)")
     commit = git(root, "rev-parse", "--verify", base + "^{commit}").decode().strip()
-    if any(x.startswith("120000") for x in lines0(git(root, "ls-tree", "-rz", commit))):
-        raise Rejected("the repo has symlinks: they could lead agy out of its folder")
+    if any(x.startswith(("120000", "160000")) for x in lines0(git(root, "ls-tree", "-rz", commit))):
+        raise Rejected("the repo has symlinks or submodules: they could lead agy out of its folder")
     if git(root, "ls-tree", commit, "--", *OWN_CONFIG):
         raise Rejected("the repo has its own .agents or .gemini: agy would run its hooks")
     d = os.path.join(os.path.realpath(g.home()), ".cache", "agy-tasks", str(uuid.uuid4()))
@@ -106,7 +106,7 @@ def new_tree(repo, base):
     for path in lines0(git(root, "ls-tree", "-rz", "--name-only", commit)):
         full = os.path.join(d, "tree", path)
         if not os.path.isfile(full):
-            continue  # a submodule: not checked out
+            continue
         with open(full, "rb") as f:
             body = f.read().decode("utf-8", "replace")
         if any(rule.search(body) for rule in KEYS):
@@ -419,6 +419,7 @@ def self_test():
             assert run("task", "--repo", repo, "--files", path, text="MODE good")[0] == 2, path
         code, out = run(*task, text="MODE good password = 'hunter2hunter2'")
         assert code == 2 and "secret" in out and "hunter2" not in out, out
+        assert "secret" in run(*task, text="MODE good github_pat_" + "a" * 30)[1]
         code, out = run("ask", "--repo", repo, text="MODE none")
         assert code == 0 and out.endswith("done\n"), out
         log = json.load(open(tmp + "/log"))
@@ -426,7 +427,7 @@ def self_test():
         assert {"write_file(*)", "edit_file(*)", "command(*)"} <= set(perms["deny"]) and len(perms["allow"]) == 1
         assert not os.path.exists(log["cwd"])
         assert run("apply", "../../x", "--sha256", "0")[0] == 2 and run("nope")[0] == 2
-        for key in ("ghp_" + "a" * 36, "-----BEGIN " + "PRIVATE KEY-----\n" + "a" * 64,
+        for key in ("ghp_" + "a" * 36, "github_pat_" + "a" * 30, "-----BEGIN " + "PRIVATE KEY-----\n" + "a" * 64,
                     "postgres://app:" + "hunter2hunter2@db/x"):
             with open(repo + "/k.txt", "w") as f:
                 f.write(key)
@@ -439,6 +440,10 @@ def self_test():
         sh("add", "."), sh("commit", "-qm", "h")
         assert "its own .agents" in run(*task, text="MODE good")[1]
         sh("rm", "-rq", ".agents")
+        sh("update-index", "--add", "--cacheinfo", "160000," + sh("rev-parse", "HEAD").strip() + ",m")
+        sh("commit", "-qm", "m")
+        assert "submodules" in run(*task, text="MODE good")[1]
+        sh("rm", "-q", "--cached", "m")
         os.symlink("/etc", repo + "/l"), sh("add", "l"), sh("commit", "-qm", "l")
         assert "symlinks" in run(*task, text="MODE good")[1]
     finally:
