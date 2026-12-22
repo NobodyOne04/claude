@@ -51,6 +51,9 @@ any directory. Never call `codex` directly. No Codex call can write: docs come b
   <prompt>
   CODEX_PROMPT_END
   ```
+- `--model <slug>` and `--effort low|medium|high|xhigh|max` on `ask` and `resume`: only when I
+  name a model or effort; otherwise Codex uses its own config. Slugs are in
+  `~/.codex/models_cache.json` (e.g. "astra 6.3" is `gpt-6.3-astra`).
 - `--repo`: the repo the question is about, so Codex reads its files and `AGENTS.md`. Leave it
   out only for a question about no repo.
 - Output is a card: `◆ <title>`, aligned fields, a rule, then Codex's final message. Keep
