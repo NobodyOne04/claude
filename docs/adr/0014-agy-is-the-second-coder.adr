@@ -1,0 +1,69 @@
+# 0014. agy is the second coder: Claude gives it tasks
+
+- Status: Accepted
+- Date: 2026-12-23
+- Supersedes: in part, [0012](0012-agy-is-the-backup-writer.adr): "Claude never launches agy" and "the active writer
+  is the only agent that writes code". Its takeover steps stay for when Claude is out.
+
+agy (Antigravity CLI) writes code while Claude works too, not only when Claude is out of quota. Claude hands it
+bounded tasks through a launcher, checks the result and commits it.
+
+## Technical details
+- **Problem**: I want agy as a second coder, but the rules forbid it: Claude may not call agy (0012), and agy's own
+  rule (`zero-g/rules/agy-role.md`) gives it no writer rights until a merge guard exists, which was never built. So
+  agy was never asked anything.
+- **Seen on 2026-12-23** (agy 1.6.2, headless):
+  - it reviewed four nvim ADRs and found a key clash and a conflict with `.adr` files that Codex missed;
+  - a shell command, or a write outside its folder, is refused and ends its turn;
+  - asked to edit code, it declined because of its role rule;
+  - with the Gemini launcher's isolated profile (login only: no rules, hooks, MCP) and allow rules for its worktree alone,
+    it edited code and wrote tests; reading and writing outside the worktree and writing `.git/hooks` were refused; a shell
+    command on the deny list was refused without ending its turn;
+  - inside its folder agy may write any file, whatever the allow rules say. So the launcher checks afterwards: a file outside
+    `--files` voids the diff and the run can't be resumed;
+  - a hook in the folder's `.agents` runs when agy starts, whatever the deny list says. The launcher refuses repos that have
+    one, and puts a plain file in its place so agy can't create it. Whether agy would load one mid-turn is not known: my
+    quota ran out during that test. The plain files are tested with a fake agy only.
+- **How a task runs**: `agy.py`, a launcher next to `codex.py` (stdlib, `--test`):
+  1. `task --repo DIR --base REF --files …`, the task on stdin: what to change, the interfaces it needs, how it will be
+     checked. The launcher creates a new worktree for agy from that commit and records its hash. Uncommitted
+     work of Claude's isn't in it: Claude commits first, or keeps the task.
+  2. It runs `agy --mode accept-edits -p` there and tells agy up front: file tools only, a shell call ends your turn, and
+     running tests, committing and the changelog from `CLAUDE.md` are Claude's job here. No shell means no commit, push,
+     merge or network command, so this doesn't need the merge guard 0012 asks for. A takeover still does.
+  3. Afterwards it refuses the result if a path outside `--files` changed, and always for `.git*`, CI, `Makefile`, hooks, agent
+     instruction files, `docs/adr/` and `.env*` (Claude edits those). It prints the diff and its hash. An aborted turn is
+     reported as failed with its partial diff; nothing of it is used unseen.
+  4. Claude reads the whole diff **before anything runs it**. `apply` writes only the diff with the hash that was read to
+     Claude's feature branch, where Claude tests and commits it; Claude's own fixes are a separate commit.
+  5. Failures go back with `resume` and the exact output: same conversation, same worktree, nothing else. After two rounds
+     Claude finishes it. `drop` removes the worktree once its work is committed.
+- **When**:
+  - **every ADR draft**: agy gives its view as the engineer who may build it, next to Codex's critique;
+  - **every feature**: a part that stands on its own and is bigger than its description goes to agy. Otherwise Claude
+    keeps it. Nothing gets split just to have a task.
+  - The PR body always has `## agy`: `wrote`, `reviewed`, `rejected (<why>)`, `failed (<why>)` or `not used (<why>)`. So
+    agy being left out is visible to me every time.
+- **Not for agy**: files that handle login, keys, secrets or permissions, database migrations, the merge guard and the
+  launchers themselves; `ai-gateway` while Gemini writes its tests
+  ([0011](0011-gemini-writes-tests.adr): code and tests would come from one model).
+- **Which repos**: agy sends what it reads to Google under my account. So an allowlist in the launcher, by `origin` URL as in 0011,
+  starting with `nvim` and `claude`; adding one is my decision.
+- **Unchanged**: I approve ADRs and merge. Codex reviews every PR, agy's code included, and never writes code.
+- **Before the first task**, tested with the real agy: an edit inside the worktree works; a write outside it, a shell command,
+  web and MCP tools are refused; and whether it can **read** outside it. Done for edits, writes, reads and the shell (above);
+  web and MCP are on the deny list. If a write gets out after an update of agy, this ADR stops.
+- **Pilot**: three tasks, nvim ADR 0014 (YAML) first. Per task the PR records rounds needed and what Claude had to fix.
+  Then I choose: keep, drop, or go on to agy with a shell and its own PRs.
+- **Changes**: `agy.py` (it reuses `gemini.py`'s isolated profile and process handling), an `agy` skill, `github-flow` and `adr-manager` (one line each), the `codex` skill's
+  roles; in `zero-g`, its own ADR updates agy's role rule. The
+  launcher's profile doesn't load that rule, so it can follow later; it matters when I start agy myself.
+- **Consequences**: work runs in parallel and a third model looks at designs. Claude spends tokens on writing tasks and
+  reading diffs, so tiny changes may cost more this way. agy can't run what it writes, so the first version may fail.
+
+## Technologies and alternatives
+- Involved: agy 1.6.2 (`--mode accept-edits`, `--print`, `--conversation`), git worktrees, Python 3 stdlib.
+- Alternatives:
+  - agy with a shell and its own PRs: closer to a full colleague, but needs the merge guard first. The next step if the pilot works.
+  - agy answers with file text, as Gemini does in 0011: no file access at all, but every file it needs must be pasted.
+  - Stay with 0012: agy waits for Claude's quota to run out.

@@ -60,3 +60,4 @@ check:
 	python3 -I plugins/workflow/hooks/command-log.py --test
 	python3 -I plugins/workflow/skills/codex/codex.py --test
 	python3 -I plugins/workflow/skills/gemini/gemini.py --test
+	python3 -I plugins/workflow/skills/agy/agy.py --test

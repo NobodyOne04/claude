@@ -48,7 +48,8 @@ SECRETS = [re.compile(p) for p in (
     r"(?i)\b(password|passwd|secret|api_?key|token)\s*[:=]\s*[\"'`][^\"'`\n]{8,}[\"'`]",
     # unquoted, DSN style (password=hunter22;): may also stop Go code like `password = load()`
     r"(?i)\b(password|passwd|pwd)\s*(?<![:!<>=])=(?!=)\s*[^\s\"'`&;,)]{6,}",
-    r"://[^/\s:@]+:[^/\s@]+@")]  # user:password@host in a URL
+    r"://[^/\s:@]+:[^/\s@]+@",
+    r"\bgithub_pat_\w{22,}")]  # user:password@host in a URL
 # Terminal controls and bidi overrides: the card must show the bytes `apply` writes.
 HIDDEN = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\ud800-\udfff]")
 # Gemini's tests run on my machine: refuse the obvious ways a test reaches past the package.
@@ -322,17 +323,26 @@ def kill_group(pid):
 
 def call_agy(prompt, state_dir, conversation=None):
     """Run agy with no tools in a throwaway HOME and cwd. Returns (conversation_id, reply dict)."""
-    agy = agy_path()
-    h, work = tempfile.mkdtemp(prefix="gemini-home-"), None
-    try:  # from here on, any exit (errors, SIGTERM) removes the copied login state
-        fill_home(h, state_dir)
-        work = tempfile.mkdtemp(prefix="gemini-work-")
+    work = tempfile.mkdtemp(prefix="gemini-work-")
+    try:
         schema = os.path.join(work, ".schema.json")
         with open(schema, "w") as f:
             json.dump(SCHEMA, f)
+        r = run_agy(prompt, state_dir, work, {"deny": DENY}, ["--json-schema", schema], conversation)
+        return r["conversation_id"], last_object(str(r.get("response", "")))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def run_agy(prompt, state_dir, work, permissions, extra=(), conversation=None):
+    """One agy turn in `work` with a throwaway HOME (also used by agy.py). Returns its result event."""
+    agy = agy_path()
+    h = tempfile.mkdtemp(prefix="gemini-home-")
+    try:  # from here on, any exit (errors, SIGTERM) removes the copied login state
+        fill_home(h, state_dir)
         cmd = [agy, "--input-format", "stream-json", "--output-format", "stream-json", "--sandbox",
-               "--json-schema", schema, "--model", MODEL, "--print-timeout", f"{TIMEOUT}s",
-               "--settings", json.dumps({"permissions": {"deny": DENY}})]
+               *extra, "--model", MODEL, "--print-timeout", f"{TIMEOUT}s",
+               "--settings", json.dumps({"permissions": permissions})]
         if conversation:
             cmd += ["--conversation", conversation]
         cmd.append("-p=")  # after the other flags: a bare -p would eat the next one as its prompt
@@ -359,17 +369,16 @@ def call_agy(prompt, state_dir, conversation=None):
             finally:
                 kill_group(p.pid)  # anything it left behind
         if p.returncode:
-            raise Skip("unavailable")
+            with open(err_path, "rb") as f:
+                raise Skip("quota used up" if b"RESOURCE_EXHAUSTED" in f.read() else "unavailable")
         if os.path.getsize(out_path) > MAX_OUT or os.path.getsize(err_path) > MAX_OUT:
             raise Skip("incomplete")
         with open(out_path, encoding="utf-8", errors="replace") as f:
-            conv, reply = parse_stream(f.read())
+            result = parse_stream(f.read())
         save_conversation(h, state_dir)
-        return conv, reply
+        return result
     finally:
         shutil.rmtree(h, ignore_errors=True)
-        if work:
-            shutil.rmtree(work, ignore_errors=True)
 
 
 def parse_stream(text):
@@ -383,7 +392,7 @@ def parse_stream(text):
             result = ev["result"]
     if not result or result.get("status") != "SUCCESS" or not UUID.match(str(result.get("conversation_id", ""))):
         raise Skip("incomplete")
-    return result["conversation_id"], last_object(str(result.get("response", "")))
+    return result
 
 
 def last_object(s):
