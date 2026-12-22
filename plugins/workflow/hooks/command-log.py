@@ -239,16 +239,12 @@ def mask(s, depth=0):
         else:
             commands[-1].append(tok)
     programs = [first([t for k, t in c if k == "word"]) for c in commands]
-    out, reader = "", [False] * len(commands)  # does this pipeline go on to a possible secret reader?
-    for i in range(len(seps) - 1, -1, -1):
-        reader[i] = seps[i] == "|" and (programs[i + 1] not in PLAIN_READERS or reader[i + 1])
-    # `(…) | x`, `{ …; } | x`, `done | x`: any echo before it may be what x reads
-    starts = [next((t for k, t in c if k == "word"), "") for c in commands]
-    grouped = any(reader[i] and (starts[i] in ("", "}", "done", "fi", "esac") or i and seps[i - 1] == ")")
-                  for i in range(len(seps)))
+    # whichever echo feeds the pipe (groups, loops, redirects): mask them all, don't work it out
+    risky = any(sep == "|" and programs[i + 1] not in PLAIN_READERS for i, sep in enumerate(seps))
+    out = ""
     for i, c in enumerate(commands):
         echoes = any(k == "word" and os.path.basename(bare(t)) in ("echo", "printf") for k, t in c)
-        out += mask_command(c, depth, echoes and (reader[i] or grouped))
+        out += mask_command(c, depth, risky and echoes)
         out += seps[i] if i < len(seps) else ""
     return out
 
@@ -549,6 +545,7 @@ def self_test():
         "(echo %%) | gh auth login", "{ echo a; echo %%; } | gh auth login",
         "(echo %%) 2>/dev/null | gh auth login", "{ echo %%; } 2>&1 | gh auth login",
         "for i in 1; do echo %%; done 2>&1 | gh auth login", "isql -k 'DRIVER=x;UID=sa;PWD=%%'", "x 'a PWD=%%'",
+        "{ echo %%; true } | gh auth login", "echo %% > f; cat f | gh auth login",
         "for i in 1; do printf %%; done | gh auth login", "cat <<EOF\n%%", "cat <<E\"O\"F\n%%\nEOF", "cat << $(x)\n%%", "echo '%%",
     ):
         cmd = cmd.replace("%c", "curl").replace("%u", "-u me:%%").replace("%%", "S3CR3T")  # spelled out, the fixtures would trip gitleaks
