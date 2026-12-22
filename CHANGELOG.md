@@ -6,6 +6,7 @@
 - dotfiles 0.1.5: the map says where the repos live: `~/projects` on the Mac, `~/.local/src` for zsh, tmux and nvim on Arch, root's `/opt/archminimal`, and `~/.agents` for claude, codex and zero-g (archminimal-setup ADR-0014, ADR-0015)
 
 ### Added
+- workflow 0.19.0: every shell command Claude, Codex and agy run is logged, one line each with secrets masked, in `~/.local/state/llm-log` for 30 days; `command-log` skill to read it, `make command-log` for Codex and agy; Codex reviews now run as `codex exec review --json` (ADR 0013)
 - workflow 0.18.0: Codex launcher takes `--model` and `--effort` on `ask` and `resume` (checked values, sandbox flags unchanged)
 - workflow 0.17.0: agy is the backup writer when Claude is out: I hand it a task, it writes with Claude's duties, one writer at a time; `codex` skill roles name "the active writer" (ADR 0012, supersedes 0006)
 - workflow 0.16.0: `gemini` skill: Gemini writes the Go tests for Claude's code as text through `gemini.py` (no tools, isolated agy profile, repo allowlist, lane check, `apply` writes only what was checked), self-tested in `make check` (ADR 0011)

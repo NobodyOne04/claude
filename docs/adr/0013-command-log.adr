@@ -1,6 +1,6 @@
 # 0013. Every shell command an agent runs is logged by a hook
 
-- Status: Proposed (not approved yet)
+- Status: Accepted
 - Date: 2026-12-23
 
 Any model that runs shell commands on my machines logs all of them to one local file, one line
@@ -38,13 +38,14 @@ model; a small skill reads it.
 
   | Agent | Event and tool | Command | Result from |
   |---|---|---|---|
-  | Claude | `PostToolUse`, `PostToolUseFailure`; `Bash` | `tool_input.command` | the event; `Exit code N` in `error`; `backgroundTaskId` |
+  | Claude | `PostToolUse`, `PostToolUseFailure`; `Bash`, `Monitor` | `tool_input.command` | the event; `Exit code N` in `error`; `backgroundTaskId`; `Monitor` is always `bg` |
   | Codex | `PostToolUse`; `Bash` | `tool_input.command` | `done`, unless a recorded payload shows a real exit-code field |
   | Codex through `codex.py` | the launcher reads `codex exec --json`: `item.completed`, `command_execution` | `item.command` | `item.exit_code` (seen on 0.179.0) |
-  | agy | `PostToolUse`; `run_command` | `toolCall.args.CommandLine` | `error` (`exit status N`); without it `ok` only if a recorded payload confirms that, else `done` |
+  | agy | `PostToolUse`; `run_command` | `toolCall.args.CommandLine` | agy's own first line of `result`, `Command exited with code N.`; `error` is empty even for a failed command (recorded on 1.6.2); else `done` |
 
-  Before the code counts as done, one sanitized payload per agent is recorded for a success, a
-  failure and a background command; they become the self-test's fixtures.
+  Claude's and agy's payloads were recorded 2026-12-23 for a success, a failure and a background
+  command; they are the self-test's fixtures. Codex's hook runs only once I trust it, so its payload
+  is recorded then; until that shows an exit code, its result is `done`.
 - **Codex through the launcher**: every fixed flag stays, hooks off included (ADR 0008).
   - `codex.py` reads the JSONL as it arrives and logs each finished command at once, so a killed or
     failed call, or a review that must be rerun, keeps what it already ran. The repo is the folder Codex
@@ -58,8 +59,8 @@ model; a small skill reads it.
 - **Checking it works**: `command-log.py doctor` reports, per agent, whether its hook is installed and when
   it last logged. A line that can't be written adds a time and error type (never the command) to
   `errors.log`, cut at 100 lines, which `doctor` shows.
-- **Never in the way**: best effort. It always exits 0 and prints nothing (agy: `{}`); the lock and
-  the `git` lookup give up after 1 second, the hook after 5. A line it can't write is lost, and `doctor` says so.
+- **Never in the way**: best effort. It always exits 0 and prints nothing (agy: `{}`); the lock gives
+  up after 1 second, the hook after 5; the repo is found by looking for `.git`, without running git. A line it can't write is lost, and `doctor` says so.
 - **Secrets** are replaced by `[masked]` before anything is written: values of names like
   `*TOKEN*`, `*SECRET*`, `*PASSWORD*`, `*KEY*` in assignments and flags, `Authorization` headers,
   `user:password@` in URLs, `curl -u`, `sshpass -p`, quoted values with spaces, and known shapes (GitHub, OpenAI, Anthropic,
@@ -78,7 +79,7 @@ model; a small skill reads it.
   (`~/.gemini/config/hooks.json`) need an entry each, merged next to ai-memory's with my OK. They
   run a copy in `~/.local/share/llm-log/`, which `make command-log` installs and updates: a branch checked
   out in this repo must not change what they run. In Codex I then trust the hook in `/hooks`.
-- **Not logged**: a Codex command nobody waited for; file edits and other tools, commands I type myself, commands refused before
+- **Not logged**: a Codex command nobody waited for; text typed into a command already running; file edits and other tools, commands I type myself, commands refused before
   they ran, a command cut off with its session, what a script starts inside itself, sessions with hooks off, roundtable seats without hooks (above).
 - **Consequences**:
   - **Positive:** one place and one format for all agents, and recording spends no tokens (reading it does).

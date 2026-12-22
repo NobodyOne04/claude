@@ -18,7 +18,9 @@ Setup and plugin list: `README.md`.
 - `plugins/engineering/skills/*/SKILL.md`: architecture review, ADRs, security audits.
 - `docs/adr/`: decision records for this repo (`adr-manager`).
 - `plugins/workflow/hooks/`: `guard-main.py` blocks merges and pushes to `main`
-  (tests: `test-guard.sh`); `marketplace-branch.py` warns when this repo isn't on `main`.
+  (tests: `test-guard.sh`); `marketplace-branch.py` warns when this repo isn't on `main`;
+  `command-log.py` logs every agent's shell commands (ADR 0013). After changing it:
+  `make command-log` on `main`, since Codex and agy run an installed copy.
 
 ## Conventions
 - Every PR bumps `version` in the `plugin.json` of each plugin it touches and adds a

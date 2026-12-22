@@ -14,6 +14,7 @@ Any failure prints only `Codex: skipped (<reason>)` and exits 3.
 import argparse
 import difflib
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -108,6 +109,44 @@ def run(cmd, stdin=b"", cwd=None):
         raise Skip(f"{os.path.basename(cmd[0])} could not start")  # no paths in PR text
 
 
+def log_event(line, cwd):
+    """Commands Codex ran go to the command log: its hooks are off here (ADR 0013)."""
+    try:
+        path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "../../hooks/command-log.py")
+        spec = importlib.util.spec_from_file_location("command_log", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.codex_event(json.loads(line), cwd)
+    except Exception:
+        pass  # logging never fails a call
+
+
+def run_logged(cmd, stdin=b"", cwd=None):
+    """run() for `codex exec --json`, logging each command as it finishes, so a call that is
+    killed or fails keeps what it already ran."""
+    with tempfile.TemporaryFile() as inp, tempfile.TemporaryFile() as err:
+        inp.write(stdin)
+        inp.seek(0)
+        try:
+            p = subprocess.Popen(cmd, stdin=inp, stdout=subprocess.PIPE, stderr=err, cwd=cwd)
+        except OSError:
+            raise Skip(f"{os.path.basename(cmd[0])} could not start")
+        lines = []
+        try:
+            for line in p.stdout:
+                lines.append(line)
+                if b'"command_execution"' in line and b'"item.completed"' in line:
+                    log_event(line, cwd or os.getcwd())
+        except BaseException:
+            p.kill()
+            raise
+        finally:
+            p.stdout.close()
+            p.wait()
+        err.seek(0)
+        return subprocess.CompletedProcess(cmd, p.returncode, b"".join(lines), err.read())
+
+
 CODEX = None  # absolute path, set once by preflight()
 
 
@@ -198,7 +237,7 @@ def codex_exec(args, prompt, repo):
         raise Skip("--repo is not a directory")
     # outside a repo Codex refuses to start without this; it grants nothing
     cmd = [CODEX, "exec", *args, "--json", *FIXED, "--skip-git-repo-check", "-"]
-    p = run(cmd, prompt, cwd=repo)
+    p = run_logged(cmd, prompt, cwd=repo)
     if p.returncode != 0:
         raise Skip(exit_reason("codex", p))
     thread, message = last_message(p.stdout)
@@ -269,15 +308,16 @@ def review(a, _prompt):
     else:
         base = git("rev-parse", "--verify", a.base + "^{commit}")
     head = git("rev-parse", "HEAD")
-    p = run([CODEX, "review", "--base", base, *FIXED])
+    p = run_logged([CODEX, "exec", "review", "--base", base, "--json", *FIXED])
     # before reading the result: a changed branch must rerun even if codex failed
     if git("rev-parse", "HEAD") != head or git("status", "--porcelain", "--untracked-files=no"):
         raise Rerun("the branch changed during the review; run it again")
     if p.returncode != 0:
         raise Skip(exit_reason("codex review", p))
-    text = p.stdout.decode("utf-8", "replace").strip()
+    _, text = last_message(p.stdout)  # never the events: they hold command output
     if not text:
-        raise Skip("codex review printed nothing")
+        raise Skip("no final message from codex")
+    text = text.strip()
     return card("◆", f"Codex review of {base[:12]}..{head[:12]}", [("mode", SAFETY)], text)
 
 
@@ -580,7 +620,15 @@ sys.stdout.write(open({out!r}).read())
 sys.exit(int(os.environ.get("FAKE_RC", "0")))
 """)
     os.chmod(fake, 0o755)
-    env = dict(os.environ, PATH=os.path.dirname(fake) + os.pathsep + os.environ["PATH"])
+    home = os.path.join(tmp, "home")  # the command log goes here, not to the real one
+    os.makedirs(home)
+
+    def logged():
+        d = os.path.join(home, ".local/state/llm-log")
+        return [x for n in sorted(os.listdir(d)) if n[0] == "2" for x in open(os.path.join(d, n)).read().splitlines()] \
+            if os.path.isdir(d) else []
+
+    env = dict(os.environ, HOME=home, PATH=os.path.dirname(fake) + os.pathsep + os.environ["PATH"])
     tid = "01a2123e-43a2-7402-a22b-fa8f72410a03"
     # ensure_ascii=False: a literal U+2028 in the final message, as Codex can send it
     events = "\n".join(json.dumps(e, ensure_ascii=False) for e in [
@@ -639,6 +687,15 @@ sys.exit(int(os.environ.get("FAKE_RC", "0")))
     rc, text, seen = call(["ask", "--repo", work], "q")
     assert rc == 0
     assert os.path.realpath(seen["cwd"]) == os.path.realpath(work)
+    # commands are logged under --repo, also when the call fails; never their output
+    n = len(logged())
+    ran = json.dumps({"type": "item.completed", "item": {
+        "type": "command_execution", "command": "/bin/zsh -lc 'ls x'", "aggregated_output": "OUTPUT",
+        "exit_code": 1, "status": "failed"}}) + "\n"
+    skipped_rc = call(["ask", "--repo", work], "q", stdout=ran, FAKE_RC="1")[0]
+    new = logged()[n:]
+    assert skipped_rc == SKIPPED and len(new) == 1, new
+    assert "  codex   work  " in new[0] and new[0].endswith("exit 1  ls x"), new
 
     rc, text, seen = call(["resume", tid], "q")
     assert rc == 0 and seen["argv"][:3] == ["exec", "resume", tid] and has_fixed(seen["argv"])
@@ -739,18 +796,27 @@ sys.exit(int(os.environ.get("FAKE_RC", "0")))
     subprocess.run(g + ["commit", "-q", "--allow-empty", "-m", "head"], check=True)
     sha = lambda r: subprocess.run(["git", "-C", repo, "rev-parse", r], capture_output=True,
                                    text=True).stdout.strip()
+    def said(text):
+        return "\n".join(json.dumps(e) for e in [
+            {"type": "item.completed", "item": {
+                "type": "command_execution", "command": "/bin/zsh -lc 'git diff'",
+                "aggregated_output": "OUTPUT", "exit_code": 0, "status": "completed"}},
+            {"type": "item.completed", "item": {"type": "agent_message", "text": text}}]) + "\n"
+
     cwd = os.getcwd()
     os.chdir(repo)
     try:
-        rc, text, seen = call(["review", "--base", "main"], stdout="looks fine\n")
+        rc, text, seen = call(["review", "--base", "main"], stdout=said("looks fine\n"))
         assert rc == 0, text
         assert text.split("\n")[0] == f"◆ Codex review of {sha('main')[:12]}..{sha('HEAD')[:12]}", text
-        assert text.endswith(f"{RULE}\nlooks fine\n"), text
-        assert seen["argv"][:3] == ["review", "--base", sha("main")] and has_fixed(seen["argv"])
+        assert text.endswith(f"{RULE}\nlooks fine\n") and "OUTPUT" not in text, text
+        assert seen["argv"][:5] == ["exec", "review", "--base", sha("main"), "--json"]
+        assert has_fixed(seen["argv"])
+        assert logged()[-1].endswith("ok      git diff") and "  repo  " in logged()[-1], logged()
         # remote base: fetched, resolved from FETCH_HEAD (no tracking ref exists here)
         subprocess.run(["git", "-C", repo, "remote", "add", "origin", repo], check=True)
-        rc, text, seen = call(["review", "--base", "origin/main"], stdout="ok\n")
-        assert rc == 0 and seen["argv"][2] == sha("main"), text
+        rc, text, seen = call(["review", "--base", "origin/main"], stdout=said("ok"))
+        assert rc == 0 and seen["argv"][3] == sha("main"), text
         refs = subprocess.run(["git", "-C", repo, "for-each-ref", "refs/codex-review"],
                               capture_output=True, text=True).stdout
         assert refs == "", "per-run ref must be deleted"
@@ -768,8 +834,9 @@ sys.exit(int(os.environ.get("FAKE_RC", "0")))
         assert rc == RERUN and text.startswith("↻ Codex: rerun (uncommitted"), text
         subprocess.run(g + ["commit", "-q", "-m", "t"], check=True)
         skipped(*call(["review", "--base=--output=x"])[:2], "must be a ref")
-        skipped(*call(["review", "--base", "main"], stdout="")[:2], "printed nothing")
-        skipped(*call(["review", "--base", "main"], stdout="x", FAKE_RC="2")[:2], "exited 2")
+        skipped(*call(["review", "--base", "main"], stdout="")[:2], "no final message")
+        skipped(*call(["review", "--base", "main"], stdout="plain text\n")[:2], "no final message")
+        skipped(*call(["review", "--base", "main"], stdout=said("x"), FAKE_RC="2")[:2], "exited 2")
         # HEAD moves while "codex" runs
         with open(fake) as f:
             src = f.read()
@@ -777,7 +844,7 @@ sys.exit(int(os.environ.get("FAKE_RC", "0")))
             f.write(src.replace("sys.stdout.write(", "import subprocess; subprocess.run(['git', "
                                 "'-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', "
                                 "'--allow-empty', '-m', 'moved'], check=True); sys.stdout.write("))
-        rc, text, _ = call(["review", "--base", "main"], stdout="x")
+        rc, text, _ = call(["review", "--base", "main"], stdout=said("x"))
         assert rc == RERUN and "changed during the review" in text, text
         rc, text, _ = call(["review", "--base", "main"], stdout="", FAKE_RC="1")
         assert rc == RERUN, ("a changed branch must rerun even when codex fails", text)
@@ -785,7 +852,7 @@ sys.exit(int(os.environ.get("FAKE_RC", "0")))
         with open(fake, "w") as f:
             f.write(src.replace("sys.stdout.write(", "open('t.txt', 'a').write('y'); "
                                 "sys.stdout.write("))
-        rc, text, _ = call(["review", "--base", "main"], stdout="x")
+        rc, text, _ = call(["review", "--base", "main"], stdout=said("x"))
         assert rc == RERUN and "changed during the review" in text, text
         with open(fake, "w") as f:
             f.write(src)  # the plain fake again
