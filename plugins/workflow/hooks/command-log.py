@@ -116,7 +116,7 @@ def split(s):
 # looked up once, then taken whole: backtracking inside a long word would be quadratic
 NAME = (r"(?<![\w.-])(?=[\w.-]*(?:TOKEN|SECRET|PASS|PWD|KEY|CREDENTIAL|_AUTH|AUTHORIZATION|COOKIE|X-AUTH))"
         r"[\w.-]++")
-NAMED = re.compile(r"(?!key=lambda|(?-i:(?:OLD)?PWD=))" + NAME + r"(?:\\?[\"'])?\]?\s*[=:]\s*", re.I)
+NAMED = re.compile(r"(?!key=lambda|(?-i:\A(?:OLD)?PWD=[/~.$]))" + NAME + r"(?:\\?[\"'])?\]?\s*[=:]\s*", re.I)
 FLAG = re.compile(r"--?(?:" + NAME.replace(r"(?<![\w.-])", "") + ")", re.I)
 HAS_NAME = re.compile(NAME, re.I)
 # tool: its short options whose value is a secret, and long ones NAME doesn't catch
@@ -243,8 +243,9 @@ def mask(s, depth=0):
     for i in range(len(seps) - 1, -1, -1):
         reader[i] = seps[i] == "|" and (programs[i + 1] not in PLAIN_READERS or reader[i + 1])
     # `(…) | x`, `{ …; } | x`, `done | x`: any echo before it may be what x reads
-    ends = [([t for k, t in c if k == "word"] or [""])[-1] for c in commands]
-    grouped = any(reader[i] and ends[i] in ("", "}", "done", "fi", "esac") for i in range(len(seps)))
+    starts = [next((t for k, t in c if k == "word"), "") for c in commands]
+    grouped = any(reader[i] and (starts[i] in ("", "}", "done", "fi", "esac") or i and seps[i - 1] == ")")
+                  for i in range(len(seps)))
     for i, c in enumerate(commands):
         echoes = any(k == "word" and os.path.basename(bare(t)) in ("echo", "printf") for k, t in c)
         out += mask_command(c, depth, echoes and (reader[i] or grouped))
@@ -546,6 +547,8 @@ def self_test():
         "MYSQL_PWD=%% mysql", "x --pwd %%", "gpg --no-symkey-cache --passphrase %%",
         "if true; then echo %% | docker login --password-stdin; fi", "sudo -u bob echo %% | gh auth login",
         "(echo %%) | gh auth login", "{ echo a; echo %%; } | gh auth login",
+        "(echo %%) 2>/dev/null | gh auth login", "{ echo %%; } 2>&1 | gh auth login",
+        "for i in 1; do echo %%; done 2>&1 | gh auth login", "isql -k 'DRIVER=x;UID=sa;PWD=%%'", "x 'a PWD=%%'",
         "for i in 1; do printf %%; done | gh auth login", "cat <<EOF\n%%", "cat <<E\"O\"F\n%%\nEOF", "cat << $(x)\n%%", "echo '%%",
     ):
         cmd = cmd.replace("%c", "curl").replace("%u", "-u me:%%").replace("%%", "S3CR3T")  # spelled out, the fixtures would trip gitleaks
