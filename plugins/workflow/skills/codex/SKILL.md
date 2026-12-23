@@ -1,9 +1,9 @@
 ---
 name: codex
-description: Talk to OpenAI Codex, my read-only second agent, through its CLI. Use whenever you call Codex for a review, an audit, a second opinion or docs, when I say "ask Codex", "have Codex review/check/write", or when another skill tells you to bring in Codex.
+description: Talk to OpenAI Codex, my reviewer and third coder, through its CLI. Use whenever you call Codex for a review, an audit, a second opinion or docs, when I say "ask Codex", "have Codex review/check/write", or when another skill tells you to bring in Codex.
 ---
 
-# Codex: read-only second agent
+# Codex: reviewer and third coder
 
 Decisions: ADRs 0007-0009, 0011 and 0012 (which replaced 0006) in my `claude` repo.
 
@@ -13,10 +13,13 @@ Decisions: ADRs 0007-0009, 0011 and 0012 (which replaced 0006) in my `claude` re
   handed it a task, and only once agy's own merge guard is installed and verified (ADR 0012).
   Tasks you give agy yourself go through the `agy` skill (ADR 0014); you stay the active writer.
   The active writer is the only agent that writes code (except Go tests Gemini proposes as
-  text for the active writer to apply: `gemini` skill, ADR 0011; and agy's tasks), and it
+  text for the active writer to apply: `gemini` skill, ADR 0011; agy's tasks; and Codex when I start it), and it
   makes the workflow calls below. (I can still talk to Codex directly, and roundtable seats
   can ask it per ADR 0010.)
-- **Codex**: reviews, audits, writes docs. **Never edits code.** Its findings come back to
+- **Codex, started by me** (ADR 0015): a full writer in any repo, also when you are out of quota. It commits and opens PRs
+  itself and may contact you with `claude -p`: answer it like a colleague. Never edit a branch it is working on; coming
+  back, read its handoff and PRs first, and review its code if its PR says `Claude review: skipped`.
+- **Codex, called by you**: reviews, audits, writes docs, read-only. Its findings come back to
   the active writer, who verifies each one and makes the fixes.
 
 ## When: every time, not when it seems useful (ADR 0007)
@@ -26,6 +29,9 @@ Decisions: ADRs 0007-0009, 0011 and 0012 (which replaced 0006) in my `claude` re
 | Every ADR draft, before I see it (`adr-manager`) | critiques the draft | your message to me: points taken, points rejected with why |
 | Every bug fix (`bug/`, `hotfix/`), before you fix | its own root-cause analysis | PR body: where you and Codex agreed or differed |
 | Every security audit, once I've asked for one (`security-audit`) | independent read-only audit | the Security Report, confirmed findings marked `found by: Codex` |
+
+Code Codex wrote itself is the exception: you review it, or Codex asks you to with `claude -p`; you out of quota, the PR says
+`Claude review: skipped (<reason>)` (ADR 0015).
 
 The only skip: Codex unavailable (not installed, not logged in, the call fails). Then write
 `Codex: skipped (<reason>)` where the result would have gone. Never skip because a change

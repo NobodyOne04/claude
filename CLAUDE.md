@@ -12,7 +12,7 @@ Setup and plugin list: `README.md`.
 - `.claude-plugin/marketplace.json`: the plugin list. Third-party plugins are pinned by `sha`.
 - `plugins/<name>/.claude-plugin/plugin.json`: each plugin's manifest and `version`.
 - `plugins/workflow/skills/*/SKILL.md`: my working rules (commits, GitHub flow, new projects, audit,
-  `codex`: the read-only second agent, called only through `codex/codex.py`, ADR 0008;
+  `codex`: reviewer, called read-only through `codex/codex.py` (ADR 0008), and third coder when I start it (ADR 0015);
   `roundtable-setup`: my roundtable's models, `ask` matrix and each seat's job, ADR 0010;
   `gemini`: writes the Go tests as text, only through `gemini/gemini.py`, ADR 0011;
   `agy`: the second coder, tasks only through `agy/agy.py`, which shares `gemini.py`'s process handling, ADR 0014).
@@ -28,7 +28,7 @@ Setup and plugin list: `README.md`.
   `CHANGELOG.md` line naming it (`github-flow`).
 - A major change starts with an ADR I approve before any code; one decision per ADR, one ADR
   per PR, prerequisites numbered first (ADR 0005).
-- Codex reviews every PR and checks every bug's root cause (results in the PR body), and
+- Codex reviews every PR (Claude reviews the ones Codex wrote, ADR 0015) and checks every bug's root cause (results in the PR body), and
   critiques every ADR draft (results in the message to me) (`codex` skill, ADR 0007).
 - In repos allowed in `gemini.py`, Gemini writes the tests for every PR that changes non-test
   `.go` code; Claude checks, applies and runs them (`gemini` skill, ADR 0011).

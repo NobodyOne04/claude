@@ -6,6 +6,7 @@
 - dotfiles 0.1.5: the map says where the repos live: `~/projects` on the Mac, `~/.local/src` for zsh, tmux and nvim on Arch, root's `/opt/archminimal`, and `~/.agents` for claude, codex and zero-g (archminimal-setup ADR-0014, ADR-0015)
 
 ### Added
+- workflow 0.21.0: Codex is the third coder: it writes, commits and opens PRs in every repo when I start it or Claude is out of quota, and may contact Claude any time; Claude's own calls to it stay read-only (ADR 0015)
 - workflow 0.20.0, engineering 0.4.0: agy is the second coder: `agy` skill and launcher give it tasks in its own worktree (file tools only, no shell; Claude reads, applies, tests and commits), agy reviews every ADR draft, every PR says what agy did (ADR 0014, supersedes 0012 in part)
 - workflow 0.19.0: every shell command Claude, Codex and agy run is logged, one line each with secrets masked, in `~/.local/state/llm-log` for 30 days; `command-log` skill to read it, `make command-log` for Codex and agy; Codex reviews now run as `codex exec review --json` (ADR 0013)
 - workflow 0.18.0: Codex launcher takes `--model` and `--effort` on `ask` and `resume` (checked values, sandbox flags unchanged)
