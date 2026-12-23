@@ -1,0 +1,37 @@
+# 0015. Codex is the third coder and takes over when Claude is out
+
+- Status: Accepted
+- Date: 2026-12-23
+- Supersedes: in part, [0012](0012-agy-is-the-backup-writer.adr) and [0014](0014-agy-is-the-second-coder.adr): "Codex
+  never edits code" and its read-only git outside its own repo. Its reviews ([0007](0007-where-codex-runs-in-the-flow.adr))
+  stay.
+
+Codex writes code, commits and opens PRs in every repo when I give it a task or Claude is out of quota, and it may contact
+Claude at any time.
+
+## Technical details
+- **Problem**: work stopped when Claude hit its limit, although Codex was there. Nothing technical stopped it: its rules said
+  "never edit code" and read-only git, its config kept every other repo's `.git` read-only, and its `claude-bridge` skill
+  allowed one kind of call to Claude, a read-only review. `claude -p` itself works inside Codex's sandbox (tried 2026-12-23).
+- **Two ways Codex runs**:
+  - I start it: full writer, with Claude's duties (`github-flow`, `commit-style`, `adr-manager`).
+  - Claude calls it through `codex.py`: read-only as before ([0008](0008-codex-calls-go-through-one-launcher.adr)), for
+    reviews, critiques and root causes.
+- **Takeover**: one writer per branch. The one coming in reads the worktree, the diff and the ai-memory handoff first. Codex needs
+  no merge guard before it starts, unlike agy in 0012: I want it to work without waiting for one.
+- **Review**: whoever wrote the code doesn't review it. Codex's code is reviewed by Claude (`claude -p`); on a branch both
+  wrote on, both review all of it. When Claude is out, the PR says `Claude review: skipped (<reason>)` and Claude reviews
+  it when it's back.
+- **Unchanged**: only I merge and accept ADRs; no pushes to `main`.
+- **Settings, outside git**: `~/.codex/AGENTS.md` (the role; it wins over older text elsewhere) and `~/.codex/config.toml`
+  (`writable_roots` lists each repo's `.git`; a new repo needs its line). Sandbox and approval reviewer stay on.
+- **Changes**: the `codex` and `github-flow` skills here; `AGENTS.md`, `claude-bridge` and `git-flow` in the `codex` repo.
+- **Consequences**: work goes on when Claude is out. Codex's coding and its reviews share one quota, so a long task can leave none
+  for reviews. "Only I merge" is a written rule for Codex, not a hook; GitHub's rules on `main` still require a PR in the
+  public repos, and nothing enforces it in private ones.
+
+## Technologies and alternatives
+- Involved: Codex CLI 0.179.0, Claude Code CLI (`claude -p`), ai-memory.
+- Alternatives:
+  - Codex gets tasks from Claude through a launcher, like agy: doesn't help when Claude is out.
+  - A merge guard for Codex first, as 0012 asks of agy: safer, but it keeps Codex blocked until it's built. Can follow.

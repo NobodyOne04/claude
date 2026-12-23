@@ -33,8 +33,8 @@ PR body: `bug/42-login-crash` + `Closes #42`.
 
 One branch is one topic. Something unrelated comes up: new branch, new PR.
 
-Back on a branch after a break, or resuming an interrupted session: agy may have written on
-it meanwhile (ADR 0012). First, who has the task: if agy has it (I handed it over and
+Back on a branch after a break, or resuming an interrupted session: agy or Codex may have written on
+it meanwhile (ADRs 0012, 0015; what follows about agy holds for Codex too). First, who has the task: if agy has it (I handed it over and
 haven't handed it back), only look, change nothing, and wait for me to hand it back, even
 if agy has stopped. Then, before editing:
 - `git fetch origin refs/heads/<branch>`, then compare `HEAD` with what it fetched
@@ -137,6 +137,10 @@ Several dependent ADRs: lower number first, one PR each.
   `## Codex review` ("nothing found", or "skipped (<reason>)" only if Codex is unavailable).
   CI then checks the reviewed code. Commits added later get reviewed again before you push,
   and each re-review's results are added to `## Codex review` (earlier entries stay).
+  **Nobody reviews their own code** (ADR 0015). Codex wrote the branch: Claude reviews it, and everything this skill says
+  about `## Codex review`, the template and re-reviews included, goes under `## Claude review` instead. Both wrote on it:
+  both review the whole branch, both sections. The reviewer is out of quota: "skipped (<reason>)", and it reviews once
+  it's back.
 - Push with `git push -u origin <branch>`, then `gh pr create --base main`. Run every
   `git push` as a command of its own, not chained with `&&`: the merge guard refuses pushes it
   can't parse.
