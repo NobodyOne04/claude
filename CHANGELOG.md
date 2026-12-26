@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Changed
+- dotfiles 0.1.6: `~/.config/ghostty` is a link to the `ghostty` repo, like nvim and tmux (ghostty ADR-0004)
 - dotfiles 0.1.5: the map says where the repos live: `~/projects` on the Mac, `~/.local/src` for zsh, tmux and nvim on Arch, root's `/opt/archminimal`, and `~/.agents` for claude, codex and zero-g (archminimal-setup ADR-0014, ADR-0015)
 
 ### Added
