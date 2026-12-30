@@ -68,7 +68,7 @@ A PR that changes non-test `.go` code in a repo allowed in `gemini.py`: Gemini w
 tests (`gemini` skill) before the Codex review, and again if that code changes later; results
 go under `## Gemini tests` in the PR body.
 
-A feature in a repo agy may see (`agy.py`): give agy the part that stands on its own (`agy` skill), and say in the
+A feature: give agy the part that stands on its own (`agy` skill), and say in the
 PR body under `## agy` what it did or why it wasn't used. Never leave that section out.
 
 A feature or major change: its ADR comes first and I approve it before any code
