@@ -1,0 +1,27 @@
+# 0016. agy has the same access as Claude
+
+- Status: Proposed
+- Date: 2026-12-31
+- Supersedes: in part, [0012](0012-agy-is-the-backup-writer.adr) (writes only on a handed-over task) and
+  [0014](0014-agy-is-the-second-coder.adr) (tasks without a shell, named files only, two allowed repos)
+
+agy edits, runs commands, tests, commits, pushes its branch and opens PRs, whether I start it or Claude does.
+
+## Technical details
+- **Problem**: agy was the second coder but couldn't work as one. Started by me, its rule gave it no writer rights and its
+  default `auto` mode ran commands in a sandbox that can't write `.git`. Started by Claude, the launcher used `--sandbox`
+  and denied every command. In the last 15 merged nvim PRs it wrote no code.
+- **Started by me**: ADR 0003 in `zero-g`: the role rule, `accept-edits` mode, `command(*)` allowed, and this repo's
+  `guard-main.py` ported to an agy hook. That is the merge guard 0012 and 0014 asked for.
+- **Started by Claude**: the same agy with its real profile, in its own worktree and branch (`agy` skill), no launcher. One
+  writer per branch stays. Claude still reviews the diff.
+- **Repos**: any, no allowlist for tasks. What agy reads goes to Google under my account, private repos included.
+- **`agy.py`**: `ask` stays as it is: read-only, with its allowlist. `task`, `resume`, `apply` and `drop` are no longer used;
+  they can go once the new way has done a few features.
+- **Consequences**: agy's commands run on my machine before anyone reads them, as Claude's do. The launcher's secret
+  scan and path checks no longer cover its tasks.
+
+## Technologies and alternatives
+- Involved: agy 1.6.6, git worktrees.
+- Alternatives:
+  - A shell inside the launcher's isolated profile: no merge guard, skills or rules there, and still not my access.

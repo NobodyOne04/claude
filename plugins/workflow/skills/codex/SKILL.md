@@ -9,9 +9,8 @@ Decisions: ADRs 0007-0009, 0011 and 0012 (which replaced 0006) in my `claude` re
 
 ## Roles
 - **Me**: design decisions, ADR approvals, and every writer handoff.
-- **The active writer**: you (Claude) by default; agy (Antigravity CLI) in your place only while I have
-  handed it a task, and only once agy's own merge guard is installed and verified (ADR 0012).
-  Tasks you give agy yourself go through the `agy` skill (ADR 0014); you stay the active writer.
+- **The active writer**: you (Claude) by default; agy (Antigravity CLI) when I start it on a task, with the same access
+  as you (ADR 0016). Tasks you give agy yourself go through the `agy` skill; you stay the active writer.
   The active writer is the only agent that writes code (except Go tests Gemini proposes as
   text for the active writer to apply: `gemini` skill, ADR 0011; agy's tasks; and Codex when I start it), and it
   makes the workflow calls below. (I can still talk to Codex directly, and roundtable seats
